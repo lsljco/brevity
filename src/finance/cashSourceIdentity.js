@@ -9,6 +9,10 @@ export const bankDescriptions=actual=>[actual.name,actual.merchant_name,actual.o
 // generic budget category. Keep this narrower than user-reviewed reconciliation.
 export function expenseSourceMatches(plan,actual){
  if(plan.type!=='expense'||Number(actual.amount)<=0)return false
+ // Banks often describe a HELOC payment as an OLB transfer without the lender.
+ // Require the specific debt acronym and exact cents; never match by amount alone.
+ if(/\bheloc\b/i.test(plan.name||'') && bankDescriptions(actual).some(text=>/heloc\b/i.test(text)&&!/\b(refund|reversal|fee)\b/i.test(text))
+   && Math.round(Number(plan.amount)*100)===Math.round(Number(actual.amount)*100))return true
  const normalize=text=>words(String(text||'').replace(/\bcap\s+one\b/ig,'capital one'))
  const ignoredExpense=new Set([...ignored,'loan','bill','card','creditcard','ach','memo','entry','posted','today'])
  const tokens=normalize(String(plan.name||'').replace(/^[A-Z]{2}\s*(?:-\s*)?/,''))

@@ -20,6 +20,7 @@ import {MEAL_SCHEDULE_RESOURCE,normalizeMealScheduleCommand,scheduleCommandDates
 import { APPLE_SOURCES_RESOURCE, normalizeAppleSources } from '../../src/family/appleCalendarSources.js'
 import { getHouseholdDateKey } from '../../src/finance/financeTime.js'
 import { buildAutoReconciliationReport } from '../../src/finance/autoReconciliation.js'
+import { manualReconciliationRow } from '../../src/finance/manualReconciliation.js'
 import { mealIdsForDay } from '../../src/meals/mealPlanData.js'
 import {projectCalendarEvent} from '../../src/homehq/projectData.js'
 import {productionVendorVault,vendorVisible} from './vendor-vault.mjs'
@@ -815,8 +816,10 @@ export async function prepareRecordOperations({ proposal, selections = {}, sessi
       if(operation.type==='recurring.update'&&operation.payload.reconciliation){
         const bank=await resources.read('shared:plaid_actuals_cache')
         const evidence=operation.payload.reconciliation
-        const report=buildAutoReconciliationReport({scheduled:value.transactions,actuals:Array.isArray(bank.value)?bank.value:[],accounts:value.accounts,today:getHouseholdDateKey(now())})
-        const match=report.suggestions.find(row=>row.plan.id===operation.targetId&&row.occurrenceDate===operation.targetDate&&row.actual.id===evidence.actualId)
+        const report=evidence.manual ? null : buildAutoReconciliationReport({scheduled:value.transactions,actuals:Array.isArray(bank.value)?bank.value:[],accounts:value.accounts,today:getHouseholdDateKey(now())})
+        const match=evidence.manual
+          ? manualReconciliationRow({scheduled:value.transactions,actuals:Array.isArray(bank.value)?bank.value:[],accounts:value.accounts,planId:operation.targetId,actualId:evidence.actualId,occurrenceDate:operation.targetDate})
+          : report.suggestions.find(row=>row.plan.id===operation.targetId&&row.occurrenceDate===operation.targetDate&&row.actual.id===evidence.actualId)
         if(!match||Object.keys(match.evidence).some(key=>match.evidence[key]!==evidence[key])) throw Object.assign(new Error('The planned or posted charge changed, was already reconciled, or no longer has a unique match. Refresh the reconciliation report.'),{code:'VERSION_CONFLICT'})
       }
       const result=applyRecordOperation(value,operation,createId,{now,actor:session.member,recordVersion:current.version,orchestrationCase,governanceContext,budgetAssignment}); value=result.after
