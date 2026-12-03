@@ -20,6 +20,7 @@ import {MEAL_SCHEDULE_RESOURCE,normalizeMealScheduleCommand,scheduleCommandDates
 import { APPLE_SOURCES_RESOURCE, normalizeAppleSources } from '../../src/family/appleCalendarSources.js'
 import { getHouseholdDateKey } from '../../src/finance/financeTime.js'
 import { buildAutoReconciliationReport } from '../../src/finance/autoReconciliation.js'
+import {setScenarioFavorite} from '../../src/finance/scenarioFavorites.js'
 import { mealIdsForDay } from '../../src/meals/mealPlanData.js'
 import {projectCalendarEvent} from '../../src/homehq/projectData.js'
 import {productionVendorVault,vendorVisible} from './vendor-vault.mjs'
@@ -355,6 +356,7 @@ export function applyRecordOperation(value, operation, createId = randomUUID, co
     return { before, after:applyBudgetTarget(value, payload, {changedAt:nowIso(context.now||(()=>new Date())),actor:context.actor}) }
   }
   if (operation.type === 'forecast.update') {
+    if(Object.keys(payload).length===1&&payload.favorite!==undefined)return {before,after:setScenarioFavorite(value,operation.targetId,payload.favorite)}
     if(payload.scenarioAction==='delete')return {before,after:deleteScenario(value,operation.targetId,payload.scenarioKind)}
     if (payload.studioJson !== undefined) {
       const x=JSON.parse(payload.studioJson),assumptions=validateStudio(x.assumptions),baseline=validateStudio(x.baseline);
