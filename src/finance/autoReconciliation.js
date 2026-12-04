@@ -24,15 +24,25 @@ export function reconciliationEvidence(plan, actual, occurrenceDate) {
 }
 export function normalizeReconciliationEvidence(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('A reconciliation needs the reviewed bank charge.')
-  const keys = ['actualId','bankAccountId','postedDate','actualAmount','bankName','budgetAmount','originalDate']
+  const keys = ['actualId','bankAccountId','postedDate','actualAmount','bankName','budgetAmount','originalDate', ...(value.manual === true ? ['manual','pending'] : [])]
   if (Object.keys(value).some(key => !keys.includes(key))) throw new Error('Unsupported reconciliation evidence.')
   for (const key of ['actualId','bankAccountId','bankName']) if (typeof value[key] !== 'string' || !value[key].trim() || value[key].length > 1000) throw new Error('Invalid reconciliation bank identity.')
   for (const key of ['postedDate','originalDate']) if (!parseISODate(value[key])) throw new Error('Invalid reconciliation date.')
   for (const key of ['actualAmount','budgetAmount']) if (typeof value[key] !== 'number' || !Number.isFinite(value[key]) || (key === 'actualAmount' ? value[key] === 0 : value[key] <= 0)) throw new Error('Invalid reconciliation amount.')
+  if(value.manual === true && typeof value.pending !== 'boolean')throw new Error('Review whether the bank transaction is pending.')
   return Object.fromEntries(keys.map(key => [key,value[key]]))
 }
 export function approvedReconciliationMatches(plan, actual, date, accountMap) {
   const saved = plan?.reconciliation
+  if(saved?.manual){
+    const successor=saved.pending && !actual.pending && (actual.pendingTransactionId===saved.actualId || actual.id===saved.actualId)
+    return Boolean((saved.actualId===actual.id || successor) && saved.bankAccountId===actual.accountId
+      && plan.freq==='once' && plan.start===date && date===saved.postedDate
+      && cents(saved.actualAmount)===cents(actual.amount) && cents(saved.budgetAmount)===cents(plan.amount)
+      && (successor || (saved.bankName===bankName(actual) && saved.postedDate===actual.date))
+      && (plan.type==='income'?actual.amount<0:plan.type==='expense'&&actual.amount>0)
+      && (!accountMap || accountMap[actual.accountId]===plan.acct))
+  }
   return Boolean(saved && !actual.pending && saved.actualId === actual.id && saved.bankAccountId === actual.accountId
     && saved.postedDate === actual.date && date === actual.date && plan.freq === 'once' && plan.start === date
     && cents(saved.actualAmount) === cents(actual.amount) && cents(saved.budgetAmount) === cents(plan.amount)

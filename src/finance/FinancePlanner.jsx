@@ -21,6 +21,8 @@ const AutoReconciliationReport = props => <Suspense fallback={<p>Loading transac
 const AccountLinkReview = lazy(()=>import('./AccountLinkReview.jsx'))
 import {reviewedTransactionMetadata} from './accountLinkReview.js'
 import { buildAutoReconciliationReport, reconciliationOperation, RECONCILIATION_BATCH_LIMIT } from './autoReconciliation.js'
+import { manualReconciliationRow, manualReconciliationOperation } from './manualReconciliation.js'
+const ManualMatchDialog = lazy(()=>import('./ManualMatchDialog.jsx'))
 import {useVendorDirectory,vendorRequest} from './vendorApi.js'
 import {decorateVendorTransactions} from './vendorModel.js'
 import VendorSelector from './VendorSelector.jsx'
@@ -1897,6 +1899,15 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     setTransactionRuleInitial({matchText:tx.merchant_name||tx.originalStatement||tx.original_description||tx.name||'',matchField:tx.merchant_name?'merchantName':'originalStatement',matchMode:tx.merchant_name?'exactly':'contains',category:tx.category==='Uncategorized'?'':tx.category||'',accountId:plaidIdToLocal[tx.accountId]||''})
     setShowTransactionRules(true)
   }
+  const reviewManualReconciliation = async selected => {
+    if(readOnly)throw Error('Finance is read-only for this household member.')
+    await syncSharedState(localStorage)
+    const current=loadData(),savedActuals=JSON.parse(localStorage.getItem(PLAID_ACTUALS_KEY)||'[]')
+    const row=manualReconciliationRow({scheduled:current.transactions,actuals:savedActuals,accounts:current.accounts,planId:selected.plan.id,actualId:selected.actual.id,occurrenceDate:selected.occurrenceDate})
+    if(JSON.stringify(row.evidence)!==JSON.stringify(selected.evidence))throw Error('The bank transaction or projection changed. Refresh and review the match again.')
+    dataRef.current=current;setData(current);setPlaidActuals(savedActuals)
+    return stageDirectFinanceReview({summary:`Match ${row.plan.name} to ${row.actual.pending?'pending':'posted'} bank activity`,operation:manualReconciliationOperation(row),storageKey:LS_KEY,expectedVersion:captureFinanceReviewVersion(),surfaceError:true})
+  }
   const reviewReconciliationReport = async selected => {
     // Another device or a balance refresh may have advanced the shared version.
     // Read authoritative records before creating a proposal, then compare the
@@ -3109,7 +3120,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
         <div className="finance-inner finance-forecast-page">
           <CalendarView accountFilter={AccountFilterBar} scopeLabel={financeAccountScopeLabel}
             reconciliationReport={<AutoReconciliationReport scheduled={data.transactions} actuals={plaidActuals || []} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage} />} vendorOrder={vendorOrder} proj={cashForecastProjection} calYear={calYear} calMonth={calMonth}
-            readOnly={readOnly}
+            readOnly={readOnly} scheduled={data.transactions} onReviewManualMatch={reviewManualReconciliation}
             setCalYear={setCalYear} setCalMonth={setCalMonth}
             selDay={selDay} setSelDay={setSelDay}
             accounts={data.accounts} viewAcctIds={forecastScope.accountIds} onSave={calendarSaveTx} onApplyScopedChange={calendarApplyScopedChange} onMove={calendarMoveTx} onDelete={deleteTx}
@@ -4028,9 +4039,16 @@ function plaidCatToLocal(plaidCats = []) {
 }
 
 // ── Calendar View ────────────────────────────────────────────────────────────────
-function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorOrder='', proj, calYear, calMonth, setCalYear, setCalMonth, selDay, setSelDay, accounts, viewAcctIds, onSave, onApplyScopedChange, onMove, onDelete, showActuals, toggleActuals, actualsLoading, actualsError, actualsFreshnessMessage, actualsFreshnessStatus, balanceDataMessage, balanceDataStatus, actualsByDate, plaidActuals, historicalBals = {}, ledgerSources = [], recordedClosingBals = {}, closingRecords = {}, projectedClosingRecords = {}, onReviewClosingBalance, excludedAccountCount = 0, unmappedTransactionCount = 0, balanceSource = 'stored account balances', balanceVerifiedLive = false, todayPlanUnresolved = false, onActualTxClick, readOnly = false }) {
+function CalendarView({ scheduled=[], onReviewManualMatch, accountFilter, scopeLabel, reconciliationReport, vendorOrder='', proj, calYear, calMonth, setCalYear, setCalMonth, selDay, setSelDay, accounts, viewAcctIds, onSave, onApplyScopedChange, onMove, onDelete, showActuals, toggleActuals, actualsLoading, actualsError, actualsFreshnessMessage, actualsFreshnessStatus, balanceDataMessage, balanceDataStatus, actualsByDate, plaidActuals, historicalBals = {}, ledgerSources = [], recordedClosingBals = {}, closingRecords = {}, projectedClosingRecords = {}, onReviewClosingBalance, excludedAccountCount = 0, unmappedTransactionCount = 0, balanceSource = 'stored account balances', balanceVerifiedLive = false, todayPlanUnresolved = false, onActualTxClick, readOnly = false }) {
   const reconciliationRef=useRef(null)
   const forecastRef=useRef(null)
+  const [manualMatch,setManualMatch]=useState(null)
+  const [dragActual,setDragActual]=useState(null)
+  const dropMatch=(event,plan,date)=>{
+    if(readOnly||!dragActual)return
+    event.preventDefault();event.stopPropagation()
+    setManualMatch({actual:dragActual,initialPlan:{id:plan.id,date}});setDragActual(null)
+  }
   const closeDay=()=>{const day=forecastRef.current?.querySelector('.cal-cell.is-selected, .finance-calendar-mobile-agenda > .is-selected');setSelDay(null);day?.focus({preventScroll:true})}
   const [selTx,       setSelTx]      = useState(null)   // tx open in edit form
   const [balanceEditDate,setBalanceEditDate] = useState(null)
@@ -4043,9 +4061,9 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
   const reconciliationByDate = useMemo(() => {
     const accountMap = buildUniquePlaidAccountMap(accounts)
     return new Map([...proj].filter(([date]) => (actualsByDate?.[date]?.length || 0) > 0).map(([date, point]) => [date, reconcileFinanceDay({
-      date, scheduled:point.txns, actuals:actualsByDate[date], matchWindowDays:0, accountMap, exactAmounts:true,
+      date, scheduled:point.txns, actuals:plaidActuals||[], matchWindowDays:0, accountMap, exactAmounts:true,
     })]))
-  }, [proj, actualsByDate, accounts])
+  }, [proj, actualsByDate, accounts, plaidActuals])
   const [dayListOptions, setDayListOptions] = useState(() => ({ ...DEFAULT_TRANSACTION_LIST_OPTIONS }))
   useEffect(() => {
     if (readOnly) {
@@ -4053,6 +4071,8 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
       setDragTx(null)
       setPendingMove(null)
       setPendingScope(null)
+      setManualMatch(null)
+      setDragActual(null)
     }
   }, [readOnly])
 
@@ -4137,6 +4157,7 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
   // ── Calendar grid ────────────────────────────────────────────────────────
   return (
     <div className="finance-forecast-shell" ref={forecastRef}>
+      {!readOnly&&manualMatch&&<Suspense fallback={<p>Opening transaction match…</p>}><ManualMatchDialog {...manualMatch} projection={proj} scheduled={scheduled} actuals={plaidActuals||[]} accounts={accounts} onReview={onReviewManualMatch} onClose={()=>setManualMatch(null)}/></Suspense>}
       {!readOnly && (selTx || pendingScope || pendingMove) && createPortal(<div className="finance-root finance-calendar-portal">
 
       {/* ── Edit transaction modal (overlay — stays above calendar) ── */}
@@ -4334,6 +4355,8 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
                 {sortAndFilterTransactions([...visiblePlans.map(tx=>({...tx,forecastSource:'plan'})),...(showActualPills?dayActuals.map(tx=>({...tx,forecastSource:'actual'})):[])]).map(tx=>{
                   if(tx.forecastSource==='plan')return (
                     <div className="finance-calendar-event" key={`plan-${tx.id}`}
+                      onDragOver={e=>{if(dragActual&&!readOnly){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='link'}}}
+                      onDrop={e=>dropMatch(e,tx,key)}
                       draggable={!readOnly}
                       onDragStart={e => { if (readOnly) return; e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', tx.id); setDragTx({ tx:{ ...tx, _reviewVersion:captureFinanceReviewVersion() }, fromDate: key }) }}
                       onDragEnd={() => setDragTx(null)}
@@ -4355,7 +4378,10 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
                   const isIncome=tx.amount<0
                   const isTransfer=isTransferTransaction(tx)
                   return (
-                      <div className="finance-calendar-event finance-calendar-event--actual" key={`actual-${tx.id}`} style={{
+                      <div className="finance-calendar-event finance-calendar-event--actual" key={`actual-${tx.id}`}
+                        draggable={!readOnly} title="Drag onto a projection to match"
+                        onDragStart={e=>{if(readOnly)return;e.stopPropagation();e.dataTransfer.effectAllowed='link';e.dataTransfer.setData('text/plain',tx.id);setDragTx(null);setDragActual(tx)}}
+                        onDragEnd={()=>setDragActual(null)} style={{
                         fontSize: 9, lineHeight: '14px', padding: '1px 4px', borderRadius: 3,
                         background: isIncome ? 'rgba(100,180,140,0.22)' : 'rgba(100,140,220,0.22)',
                         color: isIncome ? '#7DCBA4' : '#90AADE',
@@ -4416,6 +4442,7 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
 
           {selDay > todayStr && selPt.projectionAdjustment !== undefined && <p>Forecast includes a reviewed balance override. Live bank balances are unchanged.</p>}
           <details className="finance-forecast-day-filters"><summary>Sort and filter day activity</summary><TransactionListControls options={dayListOptions} onChange={setDayListOptions} showDateFilters={false} compact/></details>
+          {!readOnly&&showActuals&&<p style={{fontSize:12,color:'var(--muted)'}}>Drag a bank transaction onto its projection, or choose “Match to projection” below.</p>}
 
           {/* Planned transactions */}
           {selPt.txns.length > 0 && (
@@ -4426,6 +4453,8 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {selectedPlannedTransactions.map((tx, idx2) => (
                   <div key={idx2}
+                    onDragOver={e=>{if(dragActual&&!readOnly){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='link'}}}
+                    onDrop={e=>dropMatch(e,tx,selDay)}
                     onClick={e => { e.stopPropagation(); if (!readOnly) setSelTx({ ...tx, start:selDay, _occurrenceDate:selDay, _reviewVersion:captureFinanceReviewVersion() }) }}
                     style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '9px 12px',
                       background: 'rgba(255,255,255,0.04)', borderRadius: 10, cursor: readOnly ? 'default' : 'pointer',
@@ -4482,7 +4511,9 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
                         const isIncome = tx.amount < 0
                         const isTransfer = isTransferTransaction(tx)
                         return (
-                          <div key={idx3}
+                          <div key={idx3} draggable={!readOnly}
+                            onDragStart={e=>{if(readOnly)return;e.stopPropagation();e.dataTransfer.effectAllowed='link';e.dataTransfer.setData('text/plain',tx.id);setDragTx(null);setDragActual(tx)}}
+                            onDragEnd={()=>setDragActual(null)}
                             onClick={e => { e.stopPropagation(); if (!readOnly) onActualTxClick?.(tx) }}
                             style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '9px 12px',
                               background: 'rgba(100,140,220,0.06)', borderRadius: 10, cursor: readOnly ? 'default' : 'pointer',
@@ -4499,6 +4530,7 @@ function CalendarView({ accountFilter, scopeLabel, reconciliationReport, vendorO
                                 {!readOnly && <span style={{ color: 'rgba(144,170,222,0.7)', marginLeft: 6 }}>Edit ›</span>}
                               </p>
                               <ForecastMatchingNote rows={reconciliationByDate.get(selDay)?.rows} transaction={tx}/>
+                              {!readOnly&&<button type="button" className="finance-match-button" onClick={e=>{e.stopPropagation();setManualMatch({actual:tx})}}>Match to projection</button>}
                             </div>
                             <p style={{ margin: '0 0 0 12px', fontSize: 13, fontWeight: 600, flexShrink: 0,
                               color: isIncome ? '#7DCBA4' : '#90AADE' }}>

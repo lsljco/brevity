@@ -3,6 +3,7 @@ import { txOccursOnDate } from './projection.js'
 import { actualTransactionKind, categoryGroup, isRecognizedIncomeTransaction, isTransferTransaction, transactionDirection } from './reportingData.js'
 import { normalizeMerchantName } from './financialTruth.js'
 import { getHouseholdDateKey } from './financeTime.js'
+import {expenseSourceMatches} from './cashSourceIdentity.js'
 
 const amountOf = transaction => Math.abs(Number(transaction?.amount) || 0)
 const directionOfScheduled = transaction => transaction?.type === 'income' ? 'income' : transaction?.type === 'expense' ? 'expense' : 'transfer'
@@ -81,7 +82,7 @@ function matchScore(expected, actual, expectedDate, accountMap) {
   if (expected.vendorId && actual.vendorId && expected.vendorId !== actual.vendorId) return -1
   const expectedDirection = directionOfScheduled(expected)
   if (expectedDirection === 'income' && !isRecognizedIncomeTransaction(actual, { allowPending:true })) return -1
-  if (expectedDirection === 'expense' && transactionDirection(actual) !== 'expense') return -1
+  if (expectedDirection === 'expense' && transactionDirection(actual) !== 'expense' && !expenseSourceMatches(expected,actual)) return -1
   const planned = amountOf(expected), posted = amountOf(actual)
   const ratio = planned ? Math.abs(planned - posted) / planned : 1
   const amountScore = ratio <= 0.02 ? 25 : ratio <= 0.1 ? 18 : ratio <= 0.25 ? 10 : 0
@@ -90,7 +91,7 @@ function matchScore(expected, actual, expectedDate, accountMap) {
   const categoryScore = expectedCategory !== 'Other' && expectedCategory === actualCategory ? 12 : 0
   const distance = dayDistance(expectedDate, actual.date)
   const timingScore = distance === 0 ? 10 : distance <= 2 ? 7 : distance <= 4 ? 3 : 0
-  return merchantScore(expected, actual) + amountScore + categoryScore + timingScore
+  return Math.max(merchantScore(expected, actual),expenseSourceMatches(expected,actual)?55:0) + amountScore + categoryScore + timingScore
 }
 
 function occurrence(transaction, date) {
@@ -116,7 +117,9 @@ export function reconcileFinanceDay({ scheduled = [], actuals = [], date = getHo
     .filter(transaction => !isTransferTransaction(transaction) && directionOfScheduled(transaction) !== 'transfer' && txOccursOnDate(transaction, target))
     .map(transaction => occurrence(transaction, date))
   const eligibleActuals = actuals.filter(transaction => {
-    if (!transaction?.date || isTransferTransaction(transaction)) return false
+    if (!transaction?.date) return false
+    if(isTransferTransaction(transaction) && !expected.some(plan=>approvedReconciliationMatches(plan,transaction,date,accountMap)||expenseSourceMatches(plan,transaction)))return false
+    if(expected.some(plan=>approvedReconciliationMatches(plan,transaction,date,accountMap)))return true
     return dayDistance(date, transaction.date) <= matchWindowDays
   })
 
@@ -135,7 +138,7 @@ export function reconcileFinanceDay({ scheduled = [], actuals = [], date = getHo
   for (const candidate of approvedPairs) {
     if (usedPlans.has(candidate.plan.occurrenceId) || usedActuals.has(actualKey(candidate.actual))) continue
     usedPlans.add(candidate.plan.occurrenceId); usedActuals.add(actualKey(candidate.actual))
-    rows.push({ ...matchedRow(candidate,date,exactAmounts), state:'matched', approved:true })
+    rows.push({ ...matchedRow(candidate,date,exactAmounts), state:candidate.actual.pending?'pending-match':'matched', approved:true })
   }
   const candidatesByPlan = new Map()
   const candidatesByActual = new Map()
