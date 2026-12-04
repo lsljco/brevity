@@ -8,7 +8,7 @@ import {SPENDING_LABELS} from './spendingAccountability.js'
 import './SpendingReview.css'
 
 export default function SpendingAccountabilityPanel({model,onSelect,onProposeAction,exportNotes=[]}){
- const listSort=useFinancialListSort([{key:'date',label:'Date'},{key:'amount',label:'Amount'},{key:'name',label:'Name'},{key:'category',label:'Category'},{key:'accountName',label:'Account'},{key:'classification',label:'Status',value:r=>SPENDING_LABELS[r.classification]}],'spending')
+ const listSort=useFinancialListSort([{key:'date',label:'Date'},{key:'amount',label:'Amount'},{key:'name',label:'Description'},{key:'vendorName',label:'Vendor'},{key:'category',label:'Category'},{key:'accountName',label:'Account'},{key:'classification',label:'Status',value:r=>SPENDING_LABELS[r.classification]}],'spending')
  const [filter,setFilter]=useState('exceptions'),[expanded,setExpanded]=useState(null),[limit,setLimit]=useState(50),[actionError,setActionError]=useState(''),[actionBusy,setActionBusy]=useState(false)
  const visible=listSort.sortRows(model.rows.filter(row=>filter==='all'||filter==='uncategorized'&&row.category==='Uncategorized'||filter==='exceptions'&&['unbudgeted','over','review'].includes(row.classification)||row.classification===filter))
  return <section className="spending-panel" aria-label="Spending accountability"><FinanceExport report={financeReport('Spending accountability',{totals:model.totals,transactions:visible,pending:model.pending,categories:model.categories},[...exportNotes,model.scopeLabel||'Household spending evidence',`Transaction filter: ${filter}; includes all matching records, including those below Show more.`, 'Summary totals cover the full selected period; pending items are separate.'])}/>
