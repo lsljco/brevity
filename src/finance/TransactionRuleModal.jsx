@@ -1,3 +1,4 @@
+import {useFinancialListSort} from './FinancialListSort.jsx'
 import {resolveCategory,storedCategoryCatalog} from './categoryCatalog.js'
 import './TransactionRuleModal.css'
 import RuleSuggestions from './RuleSuggestions.jsx'
@@ -36,6 +37,7 @@ export default function TransactionRuleModal({ accounts = [], transactions = [],
   const [criteria,setCriteria]=useState([{field:initial?.matchField||'originalStatement',operator:initial?.matchMode||'contains',value:initial?.matchText||'',join:'and'}])
   const [vendorId,setVendorId]=useState('')
   const {directory}=useVendorDirectory()
+  const ruleSort=useFinancialListSort([{key:'date',label:'Date',value:rule=>rule.createdDate||null},{key:'name',label:'Name',value:rule=>rule.name||ruleDescription(rule,accounts,directory?.vendors||[]).text},{key:'description',label:'Description',value:rule=>ruleDescription(rule,accounts,directory?.vendors||[]).text},{key:'category',label:'Category',value:rule=>ruleDescription(rule,accounts,directory?.vendors||[]).category},{key:'vendor',label:'Vendor',value:rule=>ruleDescription(rule,accounts,directory?.vendors||[]).vendor||null}],'categorization rules')
   const [category, setCategory] = useState(initial?.category || '')
   const [accountId, setAccountId] = useState(initial?.accountId || '')
   const [applyToExisting, setApplyToExisting] = useState(true)
@@ -150,7 +152,8 @@ export default function TransactionRuleModal({ accounts = [], transactions = [],
 
         {!editingRule&&<div style={{marginTop:24,paddingTop:18,borderTop:'1px solid rgba(255,255,255,.08)'}}>
           <p style={{margin:'0 0 10px',fontSize:10,textTransform:'uppercase',letterSpacing:'.12em',color:'var(--muted)'}}>Active rules · {rules.length}</p>
-          {rules.length === 0 ? <p style={{margin:0,fontSize:12,color:'var(--muted)'}}>No automatic categorization rules are active.</p> : rules.map(rule => {
+          {rules.length>0&&ruleSort.controls}
+          {rules.length === 0 ? <p style={{margin:0,fontSize:12,color:'var(--muted)'}}>No automatic categorization rules are active.</p> : ruleSort.sortRows(rules).map(rule => {
             const description = ruleDescription(rule, accounts, directory?.vendors||[])
             return <div key={rule.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'10px 0',borderTop:'1px solid rgba(255,255,255,.06)'}}>
               <div style={{minWidth:0}}><strong style={{display:'block',fontSize:13,color:'var(--soft-white)'}}>{rule.name||description.text}</strong><span style={{display:'block',fontSize:12,color:'var(--soft-white)'}}>{description.text} → {description.category}{description.vendor ? ` · ${description.vendor}` : ''}</span><span style={{fontSize:11,color:'var(--muted)'}}>{description.account || 'All bank accounts'} · {description.applyToExisting ? 'includes past posted matches' : `posts on or after ${rule.createdDate || 'rule creation'}`}</span></div>

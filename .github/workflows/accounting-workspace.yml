@@ -7,6 +7,7 @@ on:
       - 'src/App.jsx'
       - 'netlify/lib/assistant-action-*.mjs'
       - 'e2e/accounting-workspace.spec.mjs'
+      - 'e2e/financial-sorting.spec.mjs'
       - '.github/workflows/accounting-workspace.yml'
 permissions:
   contents: read
@@ -26,7 +27,7 @@ jobs:
       - run: node scripts/check-source-budget.mjs && node scripts/check-bundle-budget.mjs
       - run: npm install --no-save @playwright/test@1.55.0
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test accounting-workspace --workers=4
+      - run: npx playwright test accounting-workspace financial-sorting --workers=4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
