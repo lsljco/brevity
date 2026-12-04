@@ -27,7 +27,7 @@ async function setup(page){
 }
 test('manual matching works on each device with review, cancellation and retained pending status',async({page},info)=>{
  const state=await setup(page)
- if(info.project.name==='iphone')await page.locator(`.finance-calendar-mobile-agenda > [data-date="${state.date}"]`).click()
+ if(info.project.name==='iphone')await page.locator(`.finance-calendar-mobile-agenda > [data-agenda-date="${state.date}"]`).click()
  else await page.locator('.cal-cell.is-today').press('Enter')
  const detail=page.getByRole('complementary',{name:'Selected day details'})
  await detail.getByRole('button',{name:'Match to projection',exact:true}).click()

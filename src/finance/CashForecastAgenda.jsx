@@ -128,7 +128,7 @@ export default function CashForecastAgenda({
         const rowLabel = `${dateLabel}. ${day.planned.length} planned item${day.planned.length === 1 ? '' : 's'}; planned net ${plannedNetLabel}.${bankSummary}${day.balance !== undefined ? ` ${balanceKind}: ${fmtMoney(day.balance)}.` : ''} ${selected ? 'Close' : 'Open'} cash forecast details.`
         return (
           <div
-            role="button" tabIndex={0} data-date={day.key}
+            role="button" tabIndex={0} data-agenda-date={day.key}
             onKeyDown={event=>{if(event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();onSelectDay(selected?null:day.key)}}}
             key={day.key}
             className={selected ? 'is-selected' : ''}
