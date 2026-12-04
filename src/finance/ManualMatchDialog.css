@@ -1,0 +1,12 @@
+.manual-match-dialog{width:min(540px,calc(100vw - 32px));max-height:85dvh;overflow:auto;box-sizing:border-box;background:#171a18;color:var(--text,#eee);border:1px solid var(--gold,#c5a46d);border-radius:20px;padding:24px;box-shadow:0 24px 80px #0009}
+.manual-match-dialog::backdrop{background:#0009}
+.manual-match-dialog header,.manual-match-dialog footer{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.manual-match-dialog h2{font-size:24px;margin:0}
+.manual-match-dialog p{line-height:1.6;overflow-wrap:anywhere}
+.manual-match-dialog label{display:grid;gap:8px}
+.manual-match-dialog select{max-width:100%;min-height:48px;width:100%;background:#252923;color:inherit;padding:10px;border:1px solid #8a764f;border-radius:10px}
+.manual-match-dialog button,.finance-match-button{min-height:44px;border:1px solid #8a764f;border-radius:10px;background:#24251d;color:var(--gold,#c5a46d);padding:8px 12px;cursor:pointer}
+.manual-match-dialog footer{justify-content:flex-end;margin-top:20px}
+.manual-match-dialog button:disabled{opacity:.5;cursor:default}
+.finance-match-button{margin-top:8px;font-size:12px}
+.finance-calendar-event--actual[draggable=true]{cursor:grab}

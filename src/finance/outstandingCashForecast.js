@@ -54,6 +54,12 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
     ? [{ acct:occurrence.plan.acct, amount:cents(occurrence.plan.amount) }, { acct:occurrence.plan.transferTo, amount:-cents(occurrence.plan.amount) }].filter(leg => ids.has(leg.acct))
     : [{ acct:occurrence.plan.acct, amount:cents(occurrence.plan.amount) * (occurrence.plan.type === 'income' ? -1 : 1) }]
   const candidates = occurrences.flatMap(occurrence => legs(occurrence).map((leg, index) => ({ ...occurrence, leg, key:`${occurrence.key}:${index}` })))
+  // Saved user choices take precedence over inferred source matches, including
+  // the explicit posted replacement of a previously selected pending row.
+  for(const candidate of candidates){
+    const actual=bank.find(row=>!used.has(row.id)&&approvedReconciliationMatches(candidate.plan,row,candidate.date,accountMap))
+    if(actual){assigned.set(candidate.key,actual);used.add(actual.id)}
+  }
   const matches = (candidate, actual, exactDate) => {
     if (candidate.leg.acct !== accountMap[actual.accountId]) return false
     if (approvedReconciliationMatches(candidate.plan, actual, candidate.date, accountMap)) return true
