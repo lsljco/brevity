@@ -3330,7 +3330,7 @@ test('Cash Forecast retains dated history without a fresh balance check, includi
  await openMenuIfMobile(page,testInfo);await page.getByRole('complementary',{name:'Primary navigation'}).getByRole('button',{name:'Cash Forecast',exact:true}).click();await closeMenuIfMobile(page,testInfo)
  if(testInfo.project.name==='iphone'){
    await page.getByRole('button',{name:/Show earlier days/}).click()
-   await page.locator('.finance-calendar-mobile-agenda > [role="button"]').filter({hasText:new Date(`${ago(1)}T12:00:00`).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}).click()
+   await page.locator(`.finance-calendar-mobile-agenda > [data-agenda-date="${ago(1)}"]`).click()
  }else{
    await expect(page.locator(`.cal-cell[data-date="${ago(1)}"]`)).toContainText('$900.00')
    await page.locator(`.cal-cell[data-date="${ago(1)}"]`).press('Enter')
