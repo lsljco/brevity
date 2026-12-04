@@ -35,9 +35,10 @@
 .finance-root .finance-forecast-calendar .cal-cell{min-height:72px!important;border-radius:0!important;padding:8px!important;background:rgba(255,255,255,.015)!important;box-shadow:none!important;overflow:hidden}
 .finance-root .finance-forecast-calendar .cal-cell.is-selected{background:rgba(197,164,109,.14)!important;border-color:var(--gold)!important;border-radius:8px!important;opacity:1}
 .finance-root .finance-forecast-calendar .cal-cell.is-past{opacity:1}.finance-root .finance-forecast-calendar .cal-cell:not(.is-today) .finance-calendar-day-number{color:#b9bdc2!important}
-.finance-root .finance-forecast-calendar .finance-calendar-event{flex-direction:row!important;align-items:center!important;overflow:hidden!important;padding:2px!important;line-height:1.4!important}
-.finance-root .finance-forecast-calendar .finance-calendar-description{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
-.finance-root .finance-forecast-calendar .finance-calendar-amount{font-size:9px}
+.finance-root .finance-forecast-calendar .finance-calendar-event{flex-direction:column!important;align-items:flex-start!important;min-width:0;padding:3px 4px!important;line-height:1.4!important}
+.finance-root .finance-forecast-calendar .finance-calendar-description{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.finance-root .finance-forecast-calendar .finance-calendar-amount{font-size:9px;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.finance-calendar-event small:empty{display:none}
 .finance-forecast-calendar .finance-calendar-weekday{padding:10px 0}
 .finance-root .finance-card.finance-forecast-day-detail{position:relative;padding:18px!important;border-radius:12px;background:rgba(255,255,255,.025);border:1px solid var(--glass-border);margin:0;min-width:0;max-height:720px;overflow:auto!important;scroll-margin-top:16px}
 .finance-forecast-day-detail .finance-calendar-day-header{padding-right:30px}

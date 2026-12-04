@@ -4369,9 +4369,10 @@ function CalendarView({ scheduled=[], onReviewManualMatch, accountFilter, scopeL
                         overflow: 'hidden', cursor: readOnly ? 'default' : 'pointer',
                         opacity: showActualPills ? 0.6 : 1,
                       }}>
-                      <span className="finance-calendar-description" title={transactionDescription(tx)} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>{forecastPlanPresentation(tx,pt).label}{transactionDescription(tx)}</span>
+                      <span className="finance-calendar-description" title={transactionDescription(tx)}>{transactionDescription(tx)}</span>
+                      <small>{forecastPlanPresentation(tx,pt).label.trim().replace(/ ·$/, '')}</small>
                       <span className="finance-calendar-amount" style={{ flexShrink: 0, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                        {realized.has(tx.id) ? '$0 remaining' : tx.type === 'income' ? `+${fmtK(tx.amount)}` : tx.type === 'transfer' ? (acctIdSet.has(tx.acct) ? `→${fmtK(tx.amount)}` : `+${fmtK(tx.amount)}`) : `(${fmtK(forecastPlanPresentation(tx,pt).amount)})`}
+                        {realized.has(tx.id) ? `${fmtMoney(tx.amount)} · $0 remaining` : tx.type === 'income' ? `+${fmtK(tx.amount)}` : tx.type === 'transfer' ? (acctIdSet.has(tx.acct) ? `→${fmtK(tx.amount)}` : `+${fmtK(tx.amount)}`) : `(${fmtK(forecastPlanPresentation(tx,pt).amount)})`}
                       </span>
                     </div>
                   )
@@ -4387,7 +4388,8 @@ function CalendarView({ scheduled=[], onReviewManualMatch, accountFilter, scopeL
                         color: isIncome ? '#7DCBA4' : '#90AADE',
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, overflow: 'hidden',
                       }}>
-                        <span className="finance-calendar-description" title={transactionDescription(tx)} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>{approvedActualIds.has(tx.id) ? '✓ Reconciled · ' : matchedActualIds.has(tx.id) ? (tx.pending ? 'Pending · matched · ' : '✓ Included in balance · ') : isTransfer ? 'Transfer · ' : ''}{transactionDescription(tx)}</span>
+                        <span className="finance-calendar-description" title={transactionDescription(tx)}>{transactionDescription(tx)}</span>
+                      <small>{approvedActualIds.has(tx.id) ? '✓ Reconciled' : matchedActualIds.has(tx.id) ? (tx.pending ? 'Pending · matched' : '✓ Included in balance') : isTransfer ? 'Transfer' : ''}</small>
                         <span className="finance-calendar-amount" style={{ flexShrink: 0, fontWeight: 600 }}>
                           {isIncome ? `+${fmtK(Math.abs(tx.amount))}` : `(${fmtK(forecastPlanPresentation(tx,pt).amount)})`}
                         </span>
