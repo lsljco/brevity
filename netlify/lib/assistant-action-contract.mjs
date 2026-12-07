@@ -175,7 +175,7 @@ const ACTION_PAYLOAD_FIELDS = {
   'forecast.update': ['scenarioAction', 'scenarioKind', 'studioJson', 'favorite', 'scenarioImportJson', 'recoveryJson', 'title', 'description', 'notes', 'planningExpense', 'expenseMode', 'incomeAction', 'incomeId', 'monthlyNet', 'annualGross', 'contribution', 'remote', 'employment'],
   'finance.account.link': ['plaidAccountId'],
   'finance.reserve.set': ['amount'],
-  'finance.category.save':['name','category','description','enabled'],
+  'finance.category.save':['name','category','description','enabled','replaceCategory'],
   'transaction.bulk.update':['transactionIds','category','vendorId','sourceVersion','acceptedCategories'],
   'finance.statement.import': ['configJson'],
   'finance.spending.review': ['status','notes'],
@@ -202,7 +202,7 @@ const ACTION_PAYLOAD_FIELDS = {
 }
 const STRING_FIELDS = new Set(['displayName','calendarId','calendarName','budgetLineId', 'verifiedResult', 'creditor', 'accountName', 'debtType', 'paymentMatchText', 'interestMethod', 'transactionId', 'transactionName', 'title', 'type', 'room', 'roomCustom', 'description', 'status', 'category', 'frequency', 'priority', 'matchText', 'expenseMode', 'incomeAction', 'incomeId', 'employment', 'time', 'startTime', 'endTime', 'pillar', 'response', 'coveredBy', 'exception', 'action', 'location', 'url', 'recurrenceFrequency', 'unit', 'mealType', 'mealId', 'name', 'goal', 'needsReview', 'text', 'label', 'reason', 'source', 'scope', 'summary', 'transcript', 'transactionType', 'financialEffect', 'cadence', 'origin', 'startedAt', 'endedAt', 'monthStatus', 'expenseFocus', 'note', 'lineId', 'recordId', 'lineName', 'direction', 'cname', 'cphone', 'cemail', 'caddress'])
 const NUMBER_FIELDS = new Set(['sourceVersion','forecastAllocation', 'originalBalance', 'currentBalance', 'interestRate', 'paymentsPerYear', 'fixedInterestAmount', 'minimumPayment', 'dueDay', 'amount', 'nonPrincipalAmount', 'value', 'month', 'year', 'legacyYear', 'planningExpense', 'monthlyNet', 'annualGross', 'contribution', 'noteIndex', 'quantity', 'parLevel', 'unitCost', 'delta', 'recurrenceInterval', 'alert1Minutes', 'alert2Minutes'])
-const BOOLEAN_FIELDS = new Set(['categoryLimit', 'cashAllowance', 'allDay', 'pushToFamilyCalendar', 'remote', 'bizLicense', 'coi', 'workersComp', 'enabled', 'cancelled', 'applyToExisting', 'signoffRequired'])
+const BOOLEAN_FIELDS = new Set(['replaceCategory','categoryLimit', 'cashAllowance', 'allDay', 'pushToFamilyCalendar', 'remote', 'bizLicense', 'coi', 'workersComp', 'enabled', 'cancelled', 'applyToExisting', 'signoffRequired'])
 const DATE_FIELDS = new Set(['date', 'endDate', 'recurrenceEndDate', 'createdDate', 'meetingDate', 'expiresOn', 'transactionDate'])
 const ACTION_ENUMS = {
   'decision.create': { status:['needs-decision', 'determined', 'complete', 'deferred'] },
@@ -715,6 +715,7 @@ export function normalizeActionOperation(input = {}) {
     if(payload.categoryLimit&&(payload.direction!=='expense'||!payload.category||Number(payload.value??payload.amount)<0||!Number.isFinite(payload.forecastAllocation)||payload.forecastAllocation<0))throw new Error('Category budgets require an expense category and non-negative budget and forecast amounts.')
   }
   if (type === 'forecast.update' && !operation.targetId) throw new Error('A forecast update requires the exact scenario id, or model for the shared planning expense.')
+  if(type==='finance.category.save'&&payload.replaceCategory&&(!operation.targetId||!payload.category))throw Error('Choose the category to delete.')
   if(type==='finance.category.save'&&(!payload.name||payload.name.length>120))throw Error('Enter a category name up to 120 characters.')
   if(type==='transaction.bulk.update'&&payload.acceptedCategories&&(payload.category||payload.vendorId||payload.acceptedCategories.length!==payload.transactionIds?.length))throw Error('Review the category for each selected record.')
   if(type==='transaction.bulk.update'&&(!payload.transactionIds?.length||(!payload.category&&!payload.vendorId&&!payload.acceptedCategories)||!Number.isInteger(payload.sourceVersion)||payload.sourceVersion<0))throw Error('Choose records and a category or vendor, then refresh the bank source.')
