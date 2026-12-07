@@ -4045,6 +4045,7 @@ test('Scenario Studio known monthly take-home updates net income without changin
  await studio.getByRole('button',{name:'QTS Data Centers',exact:true}).click()
  await studio.getByLabel('Input method',{exact:true}).selectOption('net')
  await expect(studio.getByLabel('Annual gross salary',{exact:true})).toBeHidden()
+ await studio.getByRole('button',{name:'Actual',exact:true}).click()
  const monthView=studio.getByLabel('Monthly view',{exact:true}),nextMonth=new Date((await monthView.inputValue())+'-01T12:00:00Z')
  nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1)
  await monthView.fill(nextMonth.toISOString().slice(0,7))

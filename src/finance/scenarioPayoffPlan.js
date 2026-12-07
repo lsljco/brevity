@@ -1,3 +1,4 @@
+import {scheduledPay} from './scenarioPayroll.js'
 import {calculateIncomeRows,round} from './scenarioTax.js'
 const DAY=86400000
 const stamp=date=>Date.parse(date+'T12:00:00Z')
@@ -30,11 +31,11 @@ const total=debts=>round(debts.reduce((s,d)=>s+outstanding(d),0))
 function accrue(debt,days){
  if(debt.remaining&&!taxKind(debt)&&debt.method!=='Principal only')debt.interest+=debt.remaining*debt.apr/100*days/365
 }
-export function periodInputs(a,count){
+export function periodInputs(a,count,paydayView=false){
  const first=new Date(stamp(a.start)),cache=new Map(),rows=[]
  for(let index=0;index<count;index++){
   const begin=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+index,1,12)),end=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+index+1,0,12))
-  const start=index===0?a.start:iso(begin),last=iso(end),days=end.getUTCDate(),r={date:last,month:last.slice(0,7),days:Math.round((stamp(last)-stamp(start))/DAY)+1,income:0,gross:0,deductions:0,expenses:0,recurring:0,oneTime:0,bonus:0,bonusItems:[],oneTimeItems:[],taxBills:[]}
+  const start=index===0?a.start:iso(begin),last=iso(end),days=end.getUTCDate(),r={date:last,month:last.slice(0,7),days:Math.round((stamp(last)-stamp(start))/DAY)+1,income:0,gross:0,deductions:0,expenses:0,recurring:0,oneTime:0,bonus:0,incomeById:{},bonusItems:[],oneTimeItems:[],taxBills:[]}
   r.bonusItems=(a.bonuses||[]).filter(b=>b.enabled&&b.date>=start&&b.date<=last)
   r.bonus=round(r.bonusItems.reduce((sum,b)=>sum+b.amount,0))
   r.recurring=round(a.expenses.filter(x=>x.enabled&&factors[x.frequency]&&x.start<=last&&(!x.end||x.end>=iso(begin))).reduce((sum,x)=>sum+x.amount*factors[x.frequency]/12,0))
@@ -42,10 +43,15 @@ export function periodInputs(a,count){
    const date=iso(new Date(t)),active=a.incomes.filter(x=>x.enabled&&x.start<=date&&(!x.end||x.end>=date)),key=JSON.stringify(active.map(x=>x.id))
    if(!cache.has(key))cache.set(key,calculateIncomeRows(active,a.profiles))
    const incomes=cache.get(key)
-   const net=incomes.reduce((s,x)=>s+x.monthlyNet,0),gross=incomes.reduce((s,x)=>s+x.annualGross/12,0)
-   r.income+=net/days;r.gross+=gross/days
-   if(incomes.some(x=>!x.annualGross&&x.monthlyNet>0))r.deductions=null
-   else if(r.deductions!==null)r.deductions+=(gross-net)/days
+   for(const row of incomes){
+    const pay=paydayView||row.firstPayDate ? scheduledPay(row,date) : {net:row.monthlyNet/days,gross:row.annualGross/12/days}
+    if(!pay)continue
+    r.income+=pay.net
+    r.gross+=pay.gross
+    r.incomeById[row.id]=(r.incomeById[row.id]||0)+pay.net
+    if(!row.annualGross&&pay.net>0)r.deductions=null
+    else if(r.deductions!==null)r.deductions+=pay.gross-pay.net
+   }
    if(date<start)continue
    for(const x of a.expenses.filter(x=>x.enabled&&x.start<=date&&(!x.end||x.end>=date))){
     if(!factors[x.frequency]&&((x.frequency==='once'&&x.start===date)||(x.frequency==='annual'&&date.slice(5,7)===x.start.slice(5,7)&&Number(date.slice(8))===Math.min(Number(x.start.slice(8)),days)))){

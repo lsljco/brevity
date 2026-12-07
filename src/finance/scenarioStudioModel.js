@@ -56,7 +56,10 @@ export function validateStudio(raw) {
     if(!validDate(r.start)||(r.end&&(!validDate(r.end)||r.end<r.start)))throw Error('Choose valid start and end dates.')
     if(typeof r.enabled!=='boolean')throw Error('Invalid row setting.')
     if(kind==='expenses')num(r.amount,'Expense amount')
-    else {text(r.person,'Person');if(!['gross','net'].includes(r.mode))throw Error('Choose gross or net income.');if(['annual','once'].includes(r.frequency))throw Error('Income uses monthly, semimonthly, biweekly or weekly pay.');for(const k of ['annualGross','monthlyNet','pretax','posttax','extraWithholding'])num(r[k],k);if(r.pretax>r.annualGross)throw Error('Pre-tax deductions cannot exceed gross income.')}
+    else {
+     if(r.firstPayDate&&(!validDate(r.firstPayDate)||r.firstPayDate<r.start))throw Error('First paycheck must be on or after the income start date.')
+     if(r.firstPayNet!=null){if(!r.firstPayDate)throw Error('Enter a first paycheck date for the first paycheck amount.');num(r.firstPayNet,'First paycheck amount')}
+     text(r.person,'Person');if(!['gross','net'].includes(r.mode))throw Error('Choose gross or net income.');if(['annual','once'].includes(r.frequency))throw Error('Income uses monthly, semimonthly, biweekly or weekly pay.');for(const k of ['annualGross','monthlyNet','pretax','posttax','extraWithholding'])num(r[k],k);if(r.pretax>r.annualGross)throw Error('Pre-tax deductions cannot exceed gross income.')}
    }
   }
  }
@@ -81,6 +84,19 @@ export function studioMonthly(raw,date=raw.start) {
  const required=a.projectionMode==='monthly'?0:sum(a.liabilities.filter(d=>d.balance>0),'payment')
  return {income,gross:round(gross),deductions:incomes.every(r=>r.annualGross>0)?round(gross-income):null,living,required,cashFlow:round(income-living-required),incomes}
 }
+export function studioIncomeView(raw,month='') {
+ const a=validateStudio(raw)
+ const date=month ? month+'-01' : a.start
+ if(!validDate(date))throw Error('Choose a valid month and year.')
+ const period=periodInputs({...a,start:date},1,Boolean(month))[0]
+ const sources=a.incomes.filter(row=>row.enabled&&(!month||(row.start<=period.date&&(!row.end||row.end>=date))))
+ const incomes=calculateIncomeRows(sources,a.profiles)
+ const income=month?round(period.income+period.bonus):sum(incomes,'monthlyNet')
+ const gross=month?period.gross:round(sum(incomes,'annualGross')/12)
+ return {income,gross,incomes,living:period.recurring,required:0,cashFlow:round(income-period.recurring),
+  month:month||null,bonus:month?period.bonus:0,incomeById:month?period.incomeById:Object.fromEntries(incomes.map(r=>[r.id,r.monthlyNet]))}
+}
+
 export function projectStudio(raw){
  const a=validateStudio(raw);if(a.projectionMode==='monthly')return projectMonthlyStudio(a);const start=stamp(a.start),endDate=new Date(start);endDate.setUTCMonth(endDate.getUTCMonth()+a.months,1);const end=endDate.getTime()-DAY
  const dates=[];for(let t=start;t<=end;t+=DAY)dates.push(iso(t))
