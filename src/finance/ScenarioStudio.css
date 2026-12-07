@@ -12,3 +12,4 @@
 
 .studio-priority-controls{display:flex;align-items:center;gap:8px}.studio-drag-handle{cursor:grab!important;touch-action:none;min-width:42px}.studio-drop-target{outline:2px solid var(--brevity-gold);outline-offset:-2px}.studio-priority-table td:first-child select{margin-top:8px;min-width:125px}.studio-comparison td:first-child{min-width:180px;max-width:280px}.studio-comparison td{vertical-align:top}
 .studio-comparison-name{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.studio-income-mode{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.studio-summary .studio-income-mode button{padding:6px 10px;border:1px solid var(--brevity-border)}.studio-summary .studio-income-mode button[aria-pressed=true]{border-color:var(--brevity-gold);background:var(--gold-dim)}
