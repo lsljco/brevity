@@ -1,10 +1,10 @@
 import {test,expect} from '@playwright/test'
 import {mockBackend} from './home-fixtures.mjs'
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date())
-async function setup(page){
+async function setup(page,rules=[]){
  await mockBackend(page)
  const date=today(),actuals=Array.from({length:65},(_,i)=>({id:`bank-${i}`,name:`RaceTrac ${i}`,merchant_name:'RaceTrac',date,accountId:'bank',amount:20+i,pending:false,category:'TRANSPORTATION'})),finance={calendarDataVersion:6,accounts:[{id:'a1',name:'Operating Account',type:'checking',plaidAccountId:'bank',plaidType:'depository',plaidSubtype:'checking',plaidCurrentBalance:1000,balance:1000}],transactions:[{id:'fuel',name:'RaceTrac',cat:'Transportation',type:'expense',amount:100,acct:'a1',freq:'monthly',start:date}]}
- const values={lslj_finance_v9:finance,plaid_actuals_cache:actuals,lslj_tx_overrides_v1:{},lslj_tx_rules_v1:[],lslj_budget_v1:{}},records=Object.fromEntries(Object.entries(values).map(([key,value])=>[key,{key,value:JSON.stringify(value),version:key==='plaid_actuals_cache'?7:1,updatedAt:new Date().toISOString()}]))
+ const values={lslj_finance_v9:finance,plaid_actuals_cache:actuals,lslj_tx_overrides_v1:{},lslj_tx_rules_v1:rules,lslj_budget_v1:{}},records=Object.fromEntries(Object.entries(values).map(([key,value])=>[key,{key,value:JSON.stringify(value),version:key==='plaid_actuals_cache'?7:1,updatedAt:new Date().toISOString()}]))
  await page.route('**/.netlify/functions/household-state*',r=>r.fulfill({json:{records,serverTime:new Date().toISOString()}}))
  await page.route('**/.netlify/functions/plaid-transactions*',r=>r.fulfill({json:{transactions:actuals,errors:[],syncedAt:new Date().toISOString(),balanceSnapshot:{bank:1000}}}))
  await page.route('**/.netlify/functions/plaid-accounts*',r=>r.fulfill({json:{connected:true,accounts:[{accountId:'bank',name:'Checking',type:'depository',subtype:'checking',balance:1000,current:1000}],errors:[],syncedAt:new Date().toISOString()}}))
@@ -30,11 +30,11 @@ test('Accounting categories are editable without a vendor and reconciliation has
  await page.screenshot({path:info.outputPath('reconcile.png')})
 })
 test('bulk selection spans pages and prepares category-only changes for every selected id',async({page},info)=>{
- const {prepared,executed}=await setup(page);await navigate(page,'Transactions')
+ const {prepared,executed}=await setup(page,[{id:'fuel',applyToExisting:true,conditions:{merchantName:{on:true,value:'RaceTrac',match:'exactly'}},actions:{updateCategory:{on:true,value:'Fuel'}}}]);await navigate(page,'Transactions')
  await page.getByRole('button',{name:'Show posted bank activity',exact:true}).click()
- const ledger=page.getByRole('region',{name:'Bank transaction ledger'});await expect(ledger.getByRole('button',{name:'Select all 65 matching records'})).toBeVisible()
+ const ledger=page.getByRole('region',{name:'Bank transaction ledger'});await expect(ledger.getByRole('button',{name:'Select rule matches (65)'})).toBeVisible()
  await ledger.getByRole('checkbox',{name:'Select this page'}).check();await expect(ledger).toContainText('50 selected')
- await ledger.getByRole('button',{name:'Select all 65 matching records'}).click();await expect(ledger).toContainText('65 selected')
+ await ledger.getByRole('button',{name:'Select rule matches (65)'}).click();await expect(ledger).toContainText('65 selected')
  await ledger.getByRole('button',{name:'Next',exact:true}).click();await expect(ledger.getByRole('checkbox',{name:/Select RaceTrac/}).first()).toBeChecked()
  await ledger.getByRole('button',{name:'Change category',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Change category',exact:true});await dialog.getByLabel('Category',{exact:true}).fill('Fuel')
  await expect(dialog).toContainText('Vendor assignment is optional.');await page.screenshot({path:info.outputPath('bulk-category.png')})
