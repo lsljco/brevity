@@ -31,3 +31,16 @@ test('a reviewed rule clears all past matches and future posted arrivals; pendin
  assert.equal(accountReviewQueue([],rows,[],{includeResolved:true})[0].count,4)
  assert.equal(accountReviewQueue([],rows.filter(r=>r.id==='old'||r.id==='new'),[]).length,0)
 })
+
+test('Transactions keeps every loaded source visible including linked, categorized and empty accounts',()=>{
+ const operating={...account,name:'Operating Account',mask:'2200',plaidAccountId:'operating-bank',plaidType:'depository',plaidSubtype:'checking'}
+ const sources=Array.from({length:13},(_,i)=>({...source,accountId:i===0?'operating-bank':'bank-'+i,name:i===1?'LSLJ Savings':'Checking '+i,mask:i===0?'2200':String(8000+i)}))
+ const actuals=[{accountId:'operating-bank',id:'posted',_reviewComplete:true},...sources.slice(2,11).map(s=>({accountId:s.accountId,id:s.accountId}))]
+ const groups=accountReviewQueue([operating],actuals,sources,{allAccounts:true})
+ assert.equal(groups.length,13)
+ const op=groups.find(g=>g.account?.name==='Operating Account')
+ assert.equal(op.count,0);assert.equal(op.totalCount,1);assert.equal(op.source.mask,'2200')
+ assert.equal(groups.find(g=>g.source.name==='LSLJ Savings').totalCount,0)
+ assert.deepEqual(accountReviewQueue([operating],actuals,sources,{allAccounts:true,includeResolved:true}).find(g=>g.sourceId==='operating-bank').transactions.map(t=>t.id),['posted'])
+ assert.equal(accountReviewQueue([operating],actuals,sources).length,9)
+})
