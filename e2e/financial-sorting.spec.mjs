@@ -26,7 +26,7 @@ test('bank ledger headers and sort controls order all pages by date, description
  await review.getByRole('button',{name:/Bank group 1/}).click()
  const ledger=page.getByRole('region',{name:'Bank transaction ledger'}),table=ledger.getByRole('table',{name:'Bank transactions'}),rows=table.locator('tbody tr')
  await expect(rows).toHaveCount(50)
- await ledger.getByRole('button',{name:/Select all .* matching records/}).click()
+ await ledger.getByLabel('Select this page').check()
  const selected=await ledger.locator('strong').innerText()
  await ledger.getByRole('button',{name:'Next',exact:true}).click()
  await expect(rows).toHaveCount(11)
