@@ -147,7 +147,7 @@ export function applyRecordOperation(value, operation, createId = randomUUID, co
   if(operation.type==='member.preference.set')return {before,after:applyMemberPreference(value,operation)}
   if(operation.type.startsWith('improvement.'))return {before,after:applyImprovement(value,operation,{actor:context.actor,now:context.now||(()=>new Date()),createId})}
   if(operation.type==='finance.category.save')return {before,after:saveCategory(value,operation)}
-  if(operation.type==='transaction.bulk.update'){const after=clone(value||{});for(const id of operation.payload.transactionIds){after[id]={...(after[id]||{}),id,...(operation.payload.category?{category:operation.payload.category,budgetLineId:null}:{}),...(operation.payload.vendorId?{_reviewedVendorId:operation.payload.vendorId}:{})}}return {before,after}}
+  if(operation.type==='transaction.bulk.update'){const after=clone(value||{});for(const [index,id] of operation.payload.transactionIds.entries()){const accepted=operation.payload.acceptedCategories?.[index];after[id]={...(after[id]||{}),id,...(accepted?{category:accepted,_acceptedCategory:accepted}:{}),...(operation.payload.category?{category:operation.payload.category,budgetLineId:null,...(after[id]?._acceptedCategory?{_acceptedCategory:null}:{})}:{}),...(operation.payload.vendorId?{_reviewedVendorId:operation.payload.vendorId}:{})}}return {before,after}}
   const payload = operation.payload || {}
   if(operation.type==='nutrition.meal.update' || operation.type==='nutrition.meal.remove'){
     const entries=value?.entries||[],index=entries.findIndex(entry=>entry.id===payload.entryId&&entry.member===operation.targetId&&entry.date===operation.targetDate)

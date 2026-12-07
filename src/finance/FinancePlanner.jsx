@@ -1893,7 +1893,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     }
   }
 
-  const reviewBulkTransactions = payload=>stageDirectFinanceReview({summary:`Update ${payload.transactionIds.length} selected transactions`,storageKey:'lslj_tx_overrides_v1',operation:{type:'transaction.bulk.update',description:`Update ${payload.transactionIds.length} exact selected records; amounts and dates stay unchanged.`,payload:{...payload,sourceVersion:getAcknowledgedSharedStateVersion(localStorage,PLAID_ACTUALS_KEY)}},surfaceError:true})
+  const reviewBulkTransactions = payload=>stageDirectFinanceReview({summary:payload.acceptedCategories?`Accept categories for ${payload.transactionIds.length} selected transactions`:`Update ${payload.transactionIds.length} selected transactions`,storageKey:'lslj_tx_overrides_v1',operation:{type:'transaction.bulk.update',description:payload.acceptedCategories?`Accept each displayed category for ${payload.transactionIds.length} selected transactions.`:`Update ${payload.transactionIds.length} exact selected records; amounts and dates stay unchanged.`,payload:{...payload,sourceVersion:getAcknowledgedSharedStateVersion(localStorage,PLAID_ACTUALS_KEY)}},surfaceError:true})
   const openRuleFromTransaction = tx => {
     setSelActualTx(null)
     setTransactionRuleInitial({matchText:tx.merchant_name||tx.originalStatement||tx.original_description||tx.name||'',matchField:tx.merchant_name?'merchantName':'originalStatement',matchMode:tx.merchant_name?'exactly':'contains',category:tx.category==='Uncategorized'?'':tx.category||'',accountId:plaidIdToLocal[tx.accountId]||''})

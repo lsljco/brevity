@@ -176,7 +176,7 @@ const ACTION_PAYLOAD_FIELDS = {
   'finance.account.link': ['plaidAccountId'],
   'finance.reserve.set': ['amount'],
   'finance.category.save':['name','category','description','enabled'],
-  'transaction.bulk.update':['transactionIds','category','vendorId','sourceVersion'],
+  'transaction.bulk.update':['transactionIds','category','vendorId','sourceVersion','acceptedCategories'],
   'finance.statement.import': ['configJson'],
   'finance.spending.review': ['status','notes'],
   'finance.forecast-close.set': ['amount','notes'],
@@ -438,6 +438,9 @@ function normalizeActionPayload(type, input) {
       normalized[field] = clean(value, field === 'sourceHash' ? 64 : 160)
     } else if (['transaction.rule.create','transaction.rule.update'].includes(type) && field === 'criteria') {
       normalized.criteria=normalizeRuleCriteria(value)
+    } else if(type==='transaction.bulk.update'&&field==='acceptedCategories'){
+      if(!Array.isArray(value)||!value.length||value.length>10000||value.some(category=>typeof category!=='string'||!category.trim()||category.length>120||category.trim().toLowerCase()==='uncategorized'))throw Error('Each selected record needs a category to accept.')
+      normalized.acceptedCategories=value.map(category=>category.trim())
     } else if(type==='transaction.bulk.update'&&field==='transactionIds'){
       if(!Array.isArray(value)||!value.length||value.length>10000||value.some(id=>typeof id!=='string'||!id.trim()||id.length>512)||new Set(value).size!==value.length)throw Error('Select up to 10,000 distinct transactions.');normalized.transactionIds=value.slice()
     } else if (field === 'vendorId' || field === 'accountId' || field === 'transferAccountId' || field === 'legacyAccountId') {
@@ -713,7 +716,8 @@ export function normalizeActionOperation(input = {}) {
   }
   if (type === 'forecast.update' && !operation.targetId) throw new Error('A forecast update requires the exact scenario id, or model for the shared planning expense.')
   if(type==='finance.category.save'&&(!payload.name||payload.name.length>120))throw Error('Enter a category name up to 120 characters.')
-  if(type==='transaction.bulk.update'&&(!payload.transactionIds?.length||(!payload.category&&!payload.vendorId)||!Number.isInteger(payload.sourceVersion)||payload.sourceVersion<0))throw Error('Choose records and a category or vendor, then refresh the bank source.')
+  if(type==='transaction.bulk.update'&&payload.acceptedCategories&&(payload.category||payload.vendorId||payload.acceptedCategories.length!==payload.transactionIds?.length))throw Error('Review the category for each selected record.')
+  if(type==='transaction.bulk.update'&&(!payload.transactionIds?.length||(!payload.category&&!payload.vendorId&&!payload.acceptedCategories)||!Number.isInteger(payload.sourceVersion)||payload.sourceVersion<0))throw Error('Choose records and a category or vendor, then refresh the bank source.')
   if(type === 'finance.reserve.set' && (!Number.isFinite(payload.amount)||payload.amount<0))throw new Error('Enter a non-negative operating reserve minimum.')
   if (type === 'finance.spending.review' && (!operation.targetId || !['reviewed','reduce','unresolved'].includes(payload.status))) throw new Error('A spending review needs a transaction and a supported decision.')
   if ((type.startsWith('finance.close.') || type.startsWith('finance.forecast-close.')) && (!operation.targetId || !operation.targetDate || (type.endsWith('.set') && !Number.isFinite(payload.amount)))) throw new Error('An ending balance requires an exact account, date and numeric amount.')
