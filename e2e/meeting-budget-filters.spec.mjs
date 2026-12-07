@@ -4,7 +4,7 @@ test('meeting monthly budgets filter actuals and preserve unclassified spending'
  await mockBackend(page)
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date()),month=date.slice(0,7)
  const accounts=[{id:'a1',name:'Operating',type:'checking',balance:24000,plaidAccountId:'bank'}]
- const values={lslj_finance_v9:{calendarDataVersion:6,accounts,transactions:[{id:'weekly-food',acct:'a1',name:'Food purchase',cat:'Food',type:'expense',amount:100,freq:'weekly',start:date}]},lslj_budget_v1:{categoryLimits:{food:{accountId:'a1',month,category:'Food',amount:100},utilities:{accountId:'a1',month,category:'Utilities',amount:100}}},plaid_actuals_cache:[{id:'food',accountId:'bank',date,name:'Food purchase',category:'Food',amount:65},{id:'utilities',accountId:'bank',date,name:'Electric utility',category:'Utilities',amount:110},{id:'unclassified',accountId:'bank',date,name:'Unknown purchase',category:'Uncategorized',amount:40},{id:'income',accountId:'bank',date,name:'Payroll',category:'Income',amount:-2000}]}
+ const values={lslj_tx_overrides_v1:{},lslj_finance_v9:{calendarDataVersion:6,accounts,transactions:[{id:'weekly-food',acct:'a1',name:'Food purchase',cat:'Food',type:'expense',amount:100,freq:'weekly',start:date}]},lslj_budget_v1:{categoryLimits:{food:{accountId:'a1',month,category:'Food',amount:100},utilities:{accountId:'a1',month,category:'Utilities',amount:100}}},plaid_actuals_cache:[{id:'food',accountId:'bank',date,name:'Food purchase',category:'Food',amount:65},{id:'utilities',accountId:'bank',date,name:'Electric utility',category:'Utilities',amount:110},{id:'unclassified',accountId:'bank',date,name:'Unknown purchase',category:'Uncategorized',amount:40},{id:'income',accountId:'bank',date,name:'Payroll',category:'Income',amount:-2000}]}
  await page.route('**/.netlify/functions/household-state*',r=>r.fulfill({json:{records:Object.fromEntries(Object.entries(values).map(([key,value])=>[key,{key,value:JSON.stringify(value),version:1,updatedAt:new Date().toISOString()}])),serverTime:new Date().toISOString()}}))
  await page.goto('/')
  const menu=async()=>{if(info.project.name==='iphone'&&!(await page.locator('#primary-navigation-drawer').getAttribute('class')||'').includes('is-expanded'))await page.getByRole('button',{name:'Menu',exact:true}).click()}
@@ -38,7 +38,7 @@ test('existing category budget name is editable without replacing its category i
  await mockBackend(page)
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date()),month=date.slice(0,7)
  const accounts=[{id:'a1',name:'Operating',type:'checking',balance:24000,plaidAccountId:'bank'}]
- const values={lslj_finance_v9:{calendarDataVersion:6,accounts,transactions:[{id:'weekly-food',acct:'a1',name:'Food purchase',cat:'Food',type:'expense',amount:100,freq:'weekly',start:date}]},lslj_budget_v1:{categoryLimits:{food:{accountId:'a1',month,category:'Food',amount:100},utilities:{accountId:'a1',month,category:'Utilities',amount:100}}},plaid_actuals_cache:[{id:'food',accountId:'bank',date,name:'Food purchase',category:'Food',amount:65},{id:'utilities',accountId:'bank',date,name:'Electric utility',category:'Utilities',amount:110},{id:'unclassified',accountId:'bank',date,name:'Unknown purchase',category:'Uncategorized',amount:40},{id:'income',accountId:'bank',date,name:'Payroll',category:'Income',amount:-2000}]}
+ const values={lslj_tx_overrides_v1:{},lslj_finance_v9:{calendarDataVersion:6,accounts,transactions:[{id:'weekly-food',acct:'a1',name:'Food purchase',cat:'Food',type:'expense',amount:100,freq:'weekly',start:date}]},lslj_budget_v1:{categoryLimits:{food:{accountId:'a1',month,category:'Food',amount:100},utilities:{accountId:'a1',month,category:'Utilities',amount:100}}},plaid_actuals_cache:[{id:'food',accountId:'bank',date,name:'Food purchase',category:'Food',amount:65},{id:'utilities',accountId:'bank',date,name:'Electric utility',category:'Utilities',amount:110},{id:'unclassified',accountId:'bank',date,name:'Unknown purchase',category:'Uncategorized',amount:40},{id:'income',accountId:'bank',date,name:'Payroll',category:'Income',amount:-2000}]}
  await page.route('**/.netlify/functions/household-state*',r=>r.fulfill({json:{records:Object.fromEntries(Object.entries(values).map(([key,value])=>[key,{key,value:JSON.stringify(value),version:1,updatedAt:new Date().toISOString()}])),serverTime:new Date().toISOString()}}))
  await page.goto('/')
  const menu=async()=>{if(info.project.name==='iphone'&&!(await page.locator('#primary-navigation-drawer').getAttribute('class')||'').includes('is-expanded'))await page.getByRole('button',{name:'Menu',exact:true}).click()}
@@ -53,4 +53,13 @@ test('existing category budget name is editable without replacing its category i
  await expect(editor.getByLabel('Category budget ($)',{exact:true})).toHaveValue('100')
  await editor.getByRole('button',{name:'Cancel',exact:true}).click()
  await expect(section.getByRole('button',{name:'Edit Food budget',exact:true})).toBeVisible()
+ await comparison.getByLabel('Category for Unknown purchase').selectOption({label:'+ Create category…'})
+ await comparison.getByLabel('New category name').fill('Broadband services')
+ const request=page.waitForRequest(r=>r.url().includes('action=prepare-direct'))
+ await comparison.getByRole('button',{name:'Review category and classification'}).click()
+ const operations=(await request).postDataJSON().operations
+ expect(operations.map(op=>op.type)).toEqual(['transaction.categorize','finance.category.save'])
+ expect(operations[0].targetId).toBe('unclassified')
+ expect(operations[0].payload.category).toBe(operations[1].payload.name)
+
 })
