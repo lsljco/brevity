@@ -41,10 +41,20 @@ export function labelRuleCategories(rule,catalog=storedCategoryCatalog()) {
   ...(rule.criteria?{criteria:rule.criteria.map(c=>c.field==='category'?{...c,value:resolveCategory(c.value,catalog)}:c)}:{}),
   ...(rule.splits?{splits:rule.splits.map(s=>labelTransactionCategory(s,catalog))}:{})}
 }
+export function categoryTransactions(name,{catalog=[],scheduled=[],actuals=[]}={}) {
+ const target=key(resolveCategory(name,catalog))
+ const matches=(row,isBank)=>{
+   const category=isBank?(row.category||row.cat):(row.cat||row.category)
+   return key(resolveCategory(category||'Uncategorized',catalog))===target || (row.splits||[]).some(split=>matches(split,isBank))
+ }
+ const bankRows=[...new Map(actuals.filter(row=>!row._deleted).map(row=>[row.id||row,row])).values()]
+ return {actuals:bankRows.filter(row=>matches(row,true)),scheduled:scheduled.filter(row=>matches(row,false))}
+}
 export function categoryRenameImpact(name,{catalog=[],scheduled=[],actuals=[],rules=[],budget={}}={}) {
  const same=value=>Boolean(value)&&key(resolveCategory(value,catalog))===key(resolveCategory(name,catalog))
  const linked=t=>same(t.cat)||same(t.category)||(t.splits||[]).some(linked)
- return {scheduled:scheduled.filter(linked).length,actuals:new Set(actuals.filter(linked).map(t=>t.id)).size,
+ const records=categoryTransactions(name,{catalog,scheduled,actuals})
+ return {scheduled:records.scheduled.length,actuals:records.actuals.length,
  rules:rules.filter(r=>same(r.actions?.updateCategory?.value)||same(r.conditions?.categories?.value)||(r.criteria||[]).some(c=>c.field==='category'&&same(c.value))||(r.splits||[]).some(linked)).length,
  budgets:Object.values(budget.categoryLimits||{}).filter(t=>same(t.category)).length}
 }
