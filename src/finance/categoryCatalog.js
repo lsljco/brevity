@@ -11,6 +11,15 @@ export function saveCategory(value,operation) {
  const old=rows.find(row=>row.id===operation.targetId)||(p.category&&categoryId(p.category)===operation.targetId?{id:operation.targetId,name:p.category,aliases:[]}:null),name=String(p.name||'').trim()
  if(!name||name.length>120)throw Error('Enter a category name up to 120 characters.')
  if(['income','transfer','uncategorized'].includes(key(old?.name))||['income','transfer','uncategorized'].includes(key(name)))throw Error('This system category is reserved.')
+ if(p.replaceCategory){
+   if(!old||!p.category||key(old.name)!==key(p.category)||key(resolveCategory(p.category,rows))!==key(p.category))throw Error('The source category changed. Open it again.')
+   const destinationName=resolveCategory(name,rows)
+   const destination=rows.find(row=>key(row.name)===key(destinationName))||{id:categoryId(destinationName),name:destinationName,description:'',enabled:true,aliases:[]}
+   if(destination.id===old.id||destination.enabled===false)throw Error('Choose a different active replacement category.')
+   const aliases=[...new Set([...(destination.aliases||[]),old.name,...(old.aliases||[])])]
+   const catalog=[...rows.filter(row=>row.id!==old.id&&row.id!==destination.id),{...destination,aliases}]
+   return {...data,categoryCatalog:catalog,transactions:(data.transactions||[]).map(tx=>labelTransactionCategory(tx,catalog))}
+ }
  if(rows.some(row=>row.id!==operation.targetId&&[row.name,...(row.aliases||[])].some(n=>key(n)===key(name))))throw Error('That category already exists. Choose a unique name.')
  const aliases=[...new Set([...(old?.aliases||[]),...(old&&key(old.name)!==key(name)?[old.name]:[])])]
  const updated={id:operation.targetId||categoryId(name),name,aliases,description:p.description||'',enabled:p.enabled!==false}
@@ -23,7 +32,7 @@ export function storedCategoryCatalog(storage=globalThis.localStorage) {try{cons
 // Resolve at the boundary so stored aliases remain valid across rename and undo.
 export function labelTransactionCategory(tx,catalog=storedCategoryCatalog()) {
  if(!tx.category&&!tx.cat&&!Array.isArray(tx.splits))return tx
- return {...tx,...(tx.category?{category:resolveCategory(tx.category,catalog)}:{}),...(tx.cat?{cat:resolveCategory(tx.cat,catalog)}:{}),...(Array.isArray(tx.splits)?{splits:tx.splits.map(split=>labelTransactionCategory(split,catalog))}:{})}
+ return {...tx,...(tx._acceptedCategory?{_acceptedCategory:resolveCategory(tx._acceptedCategory,catalog)}:{}),...(tx._ruleAppliedCategory?{_ruleAppliedCategory:resolveCategory(tx._ruleAppliedCategory,catalog)}:{}),...(tx.category?{category:resolveCategory(tx.category,catalog)}:{}),...(tx.cat?{cat:resolveCategory(tx.cat,catalog)}:{}),...(Array.isArray(tx.splits)?{splits:tx.splits.map(split=>labelTransactionCategory(split,catalog))}:{})}
 }
 export function labelRuleCategories(rule,catalog=storedCategoryCatalog()) {
  return {...rule,
