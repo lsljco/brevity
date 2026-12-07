@@ -52,7 +52,7 @@ export function applyTransactionRule(transaction, rule, accounts = [], catalog =
   const next = { ...transaction }
   if(active(actions.assignVendor) && actions.assignVendor.value) next._ruleVendorId = actions.assignVendor.value
   if (active(actions.renameMerchant) && actions.renameMerchant.value) next.name = actions.renameMerchant.value.trim()
-  if (active(actions.updateCategory) && actions.updateCategory.value) { next.category = resolveCategory(actions.updateCategory.value.trim(),catalog); next._categoryResolved = true }
+  if (active(actions.updateCategory) && actions.updateCategory.value) { next.category = resolveCategory(actions.updateCategory.value.trim(),catalog); next._categoryResolved = true; next._ruleAppliedCategory = next.category }
   if (active(actions.addTags) && actions.addTags.value) {
     const tags = Array.isArray(next.tags) ? next.tags : String(next.tags || '').split(',')
     next.tags = [...new Set([...tags, ...String(actions.addTags.value).split(',')].map(tag => tag.trim()).filter(Boolean))]
@@ -67,5 +67,12 @@ export function applyTransactionRule(transaction, rule, accounts = [], catalog =
 }
 
 export function applyTransactionRules(transaction, rules = [], accounts = [], catalog = storedCategoryCatalog()) {
-  return labelTransactionCategory(rules.reduce((current, rule) => applyTransactionRule(current, rule, accounts,catalog), transaction),catalog)
+  const source = {...transaction}
+  delete source._ruleAppliedCategory
+  return labelTransactionCategory(rules.reduce((current, rule) => applyTransactionRule(current, rule, accounts,catalog), source),catalog)
+}
+
+export function hasMatchingCategoryRule(row) {
+  const category = normalized(row.category || row.cat)
+  return Boolean(category && category !== 'uncategorized' && category === normalized(row._ruleAppliedCategory))
 }
