@@ -1,10 +1,10 @@
 import {useMemo,useState} from 'react'
 import CategoryBudgetEditor from './CategoryBudgetEditor.jsx'
 import {getHouseholdDateKey} from './financeTime.js'
-import {mergeCategoryOptions} from './categoryData.js'
+import {mergeCategoryOptions,loadStoredCategoryOptions} from './categoryData.js'
 const defaultCategories=['Housing','Utilities','Transportation','Insurance','Health','Debt','Food','Household','Family','Subscriptions','Discretionary','Other']
 export default function BudgetAssignment({row,scheduled=[],budget={},accounts=[],onReview}){
- const categories=useMemo(()=>mergeCategoryOptions(defaultCategories,
+ const categories=useMemo(()=>mergeCategoryOptions(defaultCategories,loadStoredCategoryOptions(localStorage),
   scheduled.filter(tx=>tx.type==='expense').map(tx=>tx.cat||tx.category),
   Object.values(budget.lines||{}).filter(line=>line.direction==='expense').map(line=>line.category),
   Object.values(budget.categoryLimits||{}).map(e=>e.category),row.category),[scheduled,budget,row.category])

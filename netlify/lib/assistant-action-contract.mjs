@@ -786,6 +786,14 @@ export function normalizeActionOperation(input = {}) {
   return operation
 }
 
+export function isCategorizationBundle(operations) {
+  if(operations.length!==2)return false
+  const [assignment,related]=operations
+  if(assignment.type!=='transaction.categorize')return false
+  if(related.type==='transaction.rule.create')return assignment.payload.category===related.payload.category
+  return related.type==='finance.category.save'&&!related.targetId&&!related.payload.category&&related.payload.enabled!==false&&related.payload.name===assignment.payload.category
+}
+
 export function normalizeActionProposal(input = {}, { member, role = 'member', now = new Date(), id = randomUUID() } = {}) {
   const requestedOperations=Array.isArray(input.operations)?input.operations:[]
   const categoryYear=requestedOperations.length>0&&requestedOperations.every(op=>op.type==='budget.update'&&op.payload&&op.payload.accountId===requestedOperations[0].payload?.accountId&&op.payload.year===requestedOperations[0].payload.year&&(op.payload.categoryLimit===true&&op.payload.category===requestedOperations[0].payload.category||!op.payload.categoryLimit&&op.payload.lineId===requestedOperations[0].payload.lineId))
@@ -797,8 +805,7 @@ export function normalizeActionProposal(input = {}, { member, role = 'member', n
   if (operations.filter(operation => operation.domain === 'calendar').length > 1) throw new Error('For safety, each Family Calendar confirmation can change only one event.')
   const resourceGroups = new Set(operations.map(resourceGroupForOperation))
   const recoveryBundle=operations.filter(op=>op.type==='orchestration.recovery.update'&&['activate','end'].includes(op.payload.intent)).length===1&&operations.every(op=>op.type==='orchestration.recovery.update'||op.type==='household.schedule.occurrence.update')
-  const categorizationBundle=operations.length===2&&operations[0].type==='transaction.categorize'&&operations[1].type==='transaction.rule.create'&&operations[0].payload.category===operations[1].payload.category
-  if (resourceGroups.size > 1&&!recoveryBundle&&!categorizationBundle) throw new Error('For safety, each Action Mode confirmation must change one Brevity record group. Ask Brevity to prepare the remaining changes next.')
+  if (resourceGroups.size > 1&&!recoveryBundle&&!isCategorizationBundle(operations)) throw new Error('For safety, each Action Mode confirmation must change one Brevity record group. Ask Brevity to prepare the remaining changes next.')
   const risk = operations.some(operation => operation.risk === 'strong-confirmation') || operations.length > 1 ? 'strong-confirmation' : 'confirmation'
   return {
     id,

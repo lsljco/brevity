@@ -1420,3 +1420,18 @@ test('category budget rename survives action review validation',()=>{
  assert.equal(proposal.operations[0].payload.category,'Credit Cards')
  assert.throws(()=>normalizeActionProposal({operations:[{...operation,payload:{...operation.payload,displayName:' '}}]},{member:'Larry',role:'admin'}),/name/)
 })
+
+test('Budget creates a shared category and classifies one transaction in one reversible review',async()=>{
+ const store=versionedBlobStore(),repository=createAssistantActionRepository({store}),resources=createProductionActionResources({sharedStore:store,planStore:store})
+ const session={member:'Larry',role:'admin'},permissions=defaultActionPermissions('admin')
+ const operations=[{type:'transaction.categorize',targetId:'posted',payload:{category:'Broadband services'}},{type:'finance.category.save',payload:{name:'Broadband services',enabled:true}}]
+ const proposal=await prepareDirectProposal({input:{operations,expectedVersion:0},session,permissions,repository,resources})
+ assert.deepEqual(proposal.expectedVersions,{'shared:lslj_tx_overrides_v1':0,'shared:lslj_finance_v9':0})
+ const completed=await executeActionWithJournal({repository,proposal,operations:proposal.operations,session,permissions,resources,event:{},leaseMs:0})
+ assert.equal((await resources.read('shared:lslj_tx_overrides_v1')).value.posted.category,'Broadband services')
+ assert.equal((await resources.read('shared:lslj_finance_v9')).value.categoryCatalog[0].name,'Broadband services')
+ await undoActionWithJournal({repository,auditId:completed.audit.id,session,resources,event:{},leaseMs:0})
+ assert.equal((await resources.read('shared:lslj_tx_overrides_v1')).value?.posted,undefined)
+ assert.equal((await resources.read('shared:lslj_finance_v9')).value?.categoryCatalog,undefined)
+ assert.throws(()=>normalizeActionProposal({operations:[operations[0],{...operations[1],targetId:'existing'}]},session),/one Brevity record group/)
+})
