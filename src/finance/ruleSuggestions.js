@@ -1,3 +1,4 @@
+import {merchantContext,merchantSuggestion} from './merchantSuggestions.js'
 import {transactionMatchesRule} from './transactionRules.js'
 import {criteriaForSavedRule} from './ruleCriteria.js'
 import {vendorForExpense} from './vendorModel.js'
@@ -17,11 +18,15 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
  const plans=planned.filter(p=>['income','expense'].includes(p.type)&&category(p)&&!p.deleted&&!p._deleted)
  const knownCategories=new Set([...plans.map(category),...establishedCategories].map(norm).filter(v=>v&&v!=='uncategorized'))
  const suggestions=new Map(),unresolved=[]
- for(const tx of posted){
+ const context=merchantContext([...plans.map(category),...establishedCategories],vendors,transactions,overrides)
+ for(const tx of transactions.filter(t=>Number.isFinite(Number(t.amount))&&Number(t.amount)!==0)){
+  const insight=merchantSuggestion(tx,context)
+  if(tx.pending&&!insight)continue
   if(overrides[tx.id]?._deleted||overrides[tx.id]?.category&&overrides[tx.id].category!=='Uncategorized')continue
-  const matching=rules.filter(r=>transactionMatchesRule(tx,{...r,applyToExisting:true},accounts))
+  const matching=rules.filter(r=>transactionMatchesRule(tx.pending?{...tx,pending:false}:tx,{...r,applyToExisting:true},accounts))
   // Preserve explicit existing rule precedence. Never create a competing rule.
   if(matching.length){
+   if(tx.pending)continue
    const rule=matching.at(-1)
    const hasPast=rule.applyToExisting||!rule.createdDate
    if(hasPast&&rule.actions?.assignVendor?.on&&rule.actions.assignVendor.value)continue
@@ -29,9 +34,10 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
    const value=rule.actions?.updateCategory?.value
    if(!value){unresolved.push({transaction:tx,reason:'Existing rule has no category assignment.'});continue}
    const plannedVendors=[...new Set(plans.filter(p=>category(p)===value&&p.type===direction(tx)).map(p=>p.vendorId).filter(id=>vendors.some(v=>v.id===id)))]
-   const suggestedVendor=rule.actions?.assignVendor?.on?rule.actions.assignVendor.value:(plannedVendors.length===1?plannedVendors[0]:'')
+   const exactMerchant=insight&&criteria.some(c=>['merchantName','originalStatement'].includes(c.field)&&c.operator==='exactly'&&norm(c.value)===norm(insight.criteria[0].value))&&!criteria.some(c=>c.join==='or')
+   const suggestedVendor=rule.actions?.assignVendor?.on?rule.actions.assignVendor.value:(exactMerchant&&insight.vendorId|| (plannedVendors.length===1?plannedVendors[0]:''))
    const id=`existing:${rule.id}`
-   if(!suggestions.has(id))suggestions.set(id,{id,ruleId:rule.id,title:rule.name,criteria,category:value,vendorId:suggestedVendor,accountId:rule.conditions?.accounts?.on?rule.conditions.accounts.value:'',createdDate:rule.createdDate,reason:'Reuse your existing category rule, complete its vendor assignment, and include matching past posted transactions.',transactions:[],evidence:fingerprint(rule)})
+   if(!suggestions.has(id))suggestions.set(id,{id,ruleId:rule.id,title:rule.name,criteria,category:value,vendorId:suggestedVendor,...(exactMerchant?{vendorName:insight.vendorName}:{}),accountId:rule.conditions?.accounts?.on?rule.conditions.accounts.value:'',createdDate:rule.createdDate,reason:'Reuse your existing category rule, complete its vendor assignment, and include matching past posted transactions.',transactions:[],evidence:fingerprint(rule)})
    suggestions.get(id).transactions.push(tx);continue
   }
   const assigned=vendorForExpense(directory,'posted',tx)
@@ -41,6 +47,12 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
    const vendor=vendors.find(v=>v.id===p.vendorId)
    return p.vendorId&&assigned===p.vendorId || [p.name,...(vendor?[vendor.name,...(vendor.aliases||[])]:[])].some(label=>phrase(source(tx),label)||phrase(tx.merchant_name,label))
   })
+  if(insight&&!candidatePlans.length){
+    const id=fingerprint(['merchant',insight.criteria.map(c=>({...c,value:c.value.toLowerCase()})),insight.category])
+    if(!suggestions.has(id))suggestions.set(id,{...insight,id,accountId:'',transactions:[],evidence:fingerprint(insight)})
+    suggestions.get(id).transactions.push(tx);continue
+  }
+  if(tx.pending)continue
   if(!candidatePlans.length&&knownCategories.has(norm(tx.category||tx.cat)))candidatePlans=[{id:`category:${tx.category||tx.cat}`,name:tx.merchant_name||source(tx),cat:tx.category||tx.cat,type:direction(tx),vendorId:assigned}]
   const choices=new Map(candidatePlans.map(p=>[`${category(p)}|${p.vendorId||''}`,p]))
   if(choices.size!==1){unresolved.push({transaction:tx,reason:choices.size?'More than one projected category or vendor matches.':'No reliable identity match to a projected income or expense.'});continue}
@@ -54,7 +66,7 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
   if(!accountId){unresolved.push({transaction:tx,reason:'Link this bank account before suggesting a rule.'});continue}
   const criteria=[{field,operator:'exactly',value,join:'and'},{field:'direction',operator:'equals',value:direction(tx),join:'and'}]
   const id=fingerprint([criteria,accountId,category(plan),vendor?.id||''])
-  if(!suggestions.has(id))suggestions.set(id,{id,criteria,category:category(plan),vendorId:vendor?.id||'',accountId,title:`${plan.name} categorization`,reason:`Matches projected ${plan.type}: ${plan.name}.`,transactions:[],evidence:fingerprint(plan)})
+  if(!suggestions.has(id))suggestions.set(id,{id,criteria,category:category(plan),vendorId:vendor?.id||'',...(insight?{vendorName:insight.vendorName}:{}),accountId,title:`${plan.name} categorization`,reason:`Matches projected ${plan.type}: ${plan.name}.`,transactions:[],evidence:fingerprint(plan)})
   suggestions.get(id).transactions.push(tx)
  }
  return {suggestions:[...suggestions.values()],unresolved:unresolved.map(row=>({...row,category:knownCategories.has(norm(row.transaction.category||row.transaction.cat))?(row.transaction.category||row.transaction.cat):'Uncategorized'})),postedCount:posted.length}
@@ -62,4 +74,18 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
 export function suggestionOperation(row,today){
 
  return {type:row.ruleId?'transaction.rule.update':'transaction.rule.create',...(row.ruleId?{targetId:row.ruleId}:{}),description:`${row.reason} Apply ${row.category} ${row.vendorId?'and the selected vendor ':''}to all matching past and future posted transactions.`,payload:{title:row.title,criteria:row.criteria,category:row.category,vendorId:row.vendorId,accountId:row.accountId,applyToExisting:true,createdDate:row.createdDate||today}}
+}
+
+export function suggestionOperations(rows,today,createId=()=>crypto.randomUUID()){
+ const vendors=new Map(),rules=[]
+ for(const row of rows){
+   let vendorId=row.vendorId
+   if(!vendorId&&row.vendorName?.trim()){
+     const name=row.vendorName.trim(),key=name.toLowerCase()
+     if(!vendors.has(key))vendors.set(key,{type:'vendor.create',targetId:createId(),description:'Create vendor '+name,payload:{name,accessMembers:[]}})
+     vendorId=vendors.get(key).targetId
+   }
+   rules.push(suggestionOperation({...row,vendorId},today))
+ }
+ return [...vendors.values(),...rules]
 }
