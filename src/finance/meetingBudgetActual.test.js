@@ -48,3 +48,15 @@ test('forecast occurrences fund the full month across accounts even after postin
  assert.equal(loan.budget,904.03)
  assert.equal(loan.posted,916.03)
 })
+
+test('cash forecast matches use the accounting category for both sides of the comparison',()=>{
+ const actual={id:'bill',accountId:'bank',name:'Prosper',date:'2026-12-03',amount:904.03,category:'Prosper Loan Payment'}
+ const plan={id:'plan',acct:'a',type:'expense',cat:'Debt',name:'Prosper',start:actual.date,freq:'once',amount:904.03}
+ const account={id:'a',plaidAccountId:'bank',type:'checking',plaidType:'depository',plaidSubtype:'checking'}
+ const model=meetingBudgetActual({accounts:[account],scheduled:[plan],actuals:[actual]},'2026-12','2026-12-08')
+ const loan=model.rows.find(row=>row.category==='Prosper Loan Payment')
+ assert.equal(loan.budget,904.03)
+ assert.equal(loan.posted,904.03)
+ assert.equal(model.transactions[0].reportCategory,loan.category)
+ assert.equal(plan.cat,'Debt')
+})
