@@ -2,6 +2,7 @@ import {isTransferTransaction} from './reportingData.js'
 
 const normalize=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 const identities=[
+ {name:'CNN',pattern:/^cnn(?: digital| subscription)?$/,categories:['Subscriptions','Subscription'],reason:'CNN digital charges match your Subscriptions category.'},
  {name:'Five Guys',pattern:/^five guys(?: burgers(?: and fries)?| burgers fries)?(?: [0-9]+)?$/,categories:['Food & Dining','Dining Out','Restaurants','Food & Drink']},
  {name:'Protective Life',pattern:/^protective life(?: insurance(?: co| company)?| ins(?: co)?| premium)?$/,categories:['Life Insurance','Life Insurance Premiums']}
 ]
@@ -19,7 +20,9 @@ export function merchantSuggestion(tx,{categories,vendors,history}){
  if(Number(tx.amount)<=0||isTransferTransaction(tx))return null
  const observed=merchant(tx),key=normalize(observed)
  if(!key||observed.length>120||/^(?:paypal|apple cash|transfer|ach|debit card|pending|payment)(?: |$)/.test(key))return null
- const profile=identities.find(entry=>entry.pattern.test(key))
+ const statement=normalize(tx.originalStatement||tx.original_description||tx.name)
+ const appleBilling=/^(apple|apple com bill)$/.test(key)&&(' '+statement+' ').includes(' apple com bill ')
+ const profile=appleBilling?{name:'Apple',categories:['Subscriptions','Subscription'],reason:'The statement contains APPLE.COM/BILL, a digital billing descriptor. Subscriptions is suggested for review.'}:identities.find(entry=>entry.pattern.test(key))
  const bankHint=normalize([tx.bankCategoryDetail,tx.personal_finance_category?.detailed,tx.personal_finance_category?.primary,tx.category,tx.cat].filter(Boolean).join(' '))
  const prior=history.get(key)
  if(prior?.size>1)return null
@@ -30,8 +33,8 @@ export function merchantSuggestion(tx,{categories,vendors,history}){
  const name=profile?.name||observed
  const matches=vendors.filter(v=>[v.name,...(v.aliases||[])].some(alias=>[key,normalize(name)].includes(normalize(alias))))
  if(matches.length>1)return null
- return {category,vendorId:matches[0]?.id||'',vendorName:name,title:name,reason:learned?'Matches your previously reviewed category for this merchant.':profile?'Recognized merchant and matching household category.':'The bank merchant classification matches a household category.',
- criteria:[{field:'merchantName',operator:'exactly',value:observed,join:'and'},{field:'direction',operator:'equals',value:'expense',join:'and'}]}
+ return {category,vendorId:matches[0]?.id||'',vendorName:name,title:name,reason:learned?'Matches your previously reviewed category for this merchant.':profile?(profile.reason||'Recognized merchant and matching household category.'):'The bank merchant classification matches a household category.',
+ criteria:[{field:'merchantName',operator:'exactly',value:observed,join:'and'},...(appleBilling?[{field:'originalStatement',operator:'words',value:'Apple com bill',join:'and'}]:[]),{field:'direction',operator:'equals',value:'expense',join:'and'}]}
 }
 export function merchantContext(categories,vendors,transactions,overrides){
  const history=new Map()

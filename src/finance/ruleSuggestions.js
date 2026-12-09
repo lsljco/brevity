@@ -1,6 +1,7 @@
 import {merchantContext,merchantSuggestion} from './merchantSuggestions.js'
 import {transactionMatchesRule} from './transactionRules.js'
 import {criteriaForSavedRule} from './ruleCriteria.js'
+import {isTransferTransaction} from './reportingData.js'
 import {vendorForExpense} from './vendorModel.js'
 const norm=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 const generic=new Set(['income','expense','payment','transfer','payroll','budget','monthly','weekly','bank','card','credit','debit','inc','llc','the'])
@@ -53,7 +54,8 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
     suggestions.get(id).transactions.push(tx);continue
   }
   if(tx.pending)continue
-  if(!candidatePlans.length&&knownCategories.has(norm(tx.category||tx.cat)))candidatePlans=[{id:`category:${tx.category||tx.cat}`,name:tx.merchant_name||source(tx),cat:tx.category||tx.cat,type:direction(tx),vendorId:assigned}]
+  const bankCategoryFallback=!candidatePlans.length&&knownCategories.has(norm(tx.category||tx.cat))
+  if(bankCategoryFallback)candidatePlans=[{id:`category:${tx.category||tx.cat}`,name:tx.merchant_name||source(tx),cat:tx.category||tx.cat,type:direction(tx),vendorId:assigned}]
   const choices=new Map(candidatePlans.map(p=>[`${category(p)}|${p.vendorId||''}`,p]))
   if(choices.size!==1){unresolved.push({transaction:tx,reason:choices.size?'More than one projected category or vendor matches.':'No reliable identity match to a projected income or expense.'});continue}
   const plan=[...choices.values()][0]
@@ -66,7 +68,7 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
   if(!accountId){unresolved.push({transaction:tx,reason:'Link this bank account before suggesting a rule.'});continue}
   const criteria=[{field,operator:'exactly',value,join:'and'},{field:'direction',operator:'equals',value:direction(tx),join:'and'}]
   const id=fingerprint([criteria,accountId,category(plan),vendor?.id||''])
-  if(!suggestions.has(id))suggestions.set(id,{id,criteria,category:category(plan),vendorId:vendor?.id||'',...(insight?{vendorName:insight.vendorName}:{}),accountId,title:`${plan.name} categorization`,reason:`Matches projected ${plan.type}: ${plan.name}.`,transactions:[],evidence:fingerprint(plan)})
+  if(!suggestions.has(id))suggestions.set(id,{id,criteria,category:category(plan),vendorId:vendor?.id||'',...(!isTransferTransaction(tx)&&vendorCandidates.length<2&&String(tx.merchant_name||'').trim()&&!/^(paypal|apple cash|transfer|ach|debit card|pending|payment)( |$)/.test(norm(tx.merchant_name))?{vendorName:insight?.vendorName||String(tx.merchant_name).trim()}:{}),accountId,title:`${plan.name} categorization`,reason:bankCategoryFallback?'The bank category matches a category in your chart of accounts.':`Matches projected ${plan.type}: ${plan.name}.`,transactions:[],evidence:fingerprint(plan)})
   suggestions.get(id).transactions.push(tx)
  }
  return {suggestions:[...suggestions.values()],unresolved:unresolved.map(row=>({...row,category:knownCategories.has(norm(row.transaction.category||row.transaction.cat))?(row.transaction.category||row.transaction.cat):'Uncategorized'})),postedCount:posted.length}

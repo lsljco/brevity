@@ -1,7 +1,7 @@
 import {resolveCategory,storedCategoryCatalog} from './categoryCatalog.js'
 // Shared by rule preview, saved-rule matching and server validation.
 export const RULE_FIELDS = {originalStatement:'Original bank statement',merchantName:'Merchant name',amount:'Amount',direction:'Money direction',account:'Bank account',category:'Transaction category'}
-export const RULE_OPERATORS = {originalStatement:{contains:'Contains',exactly:'Exactly matches',starts:'Starts with'},merchantName:{contains:'Contains',exactly:'Exactly matches',starts:'Starts with'},amount:{equals:'Equals',greater:'Greater than',less:'Less than',atLeast:'At least',atMost:'At most',between:'Between'},direction:{equals:'Is'},account:{equals:'Is'},category:{exactly:'Exactly matches'}}
+export const RULE_OPERATORS = {originalStatement:{words:'Contains words (ignores punctuation)',contains:'Contains',exactly:'Exactly matches',starts:'Starts with'},merchantName:{contains:'Contains',exactly:'Exactly matches',starts:'Starts with'},amount:{equals:'Equals',greater:'Greater than',less:'Less than',atLeast:'At least',atMost:'At most',between:'Between'},direction:{equals:'Is'},account:{equals:'Is'},category:{exactly:'Exactly matches'}}
 export function normalizeRuleCriteria(criteria){
  if(!Array.isArray(criteria)||criteria.length<1||criteria.length>5)throw Error('Add between one and five criteria.')
  return criteria.map((c,i)=>{
@@ -34,6 +34,10 @@ function matches(transaction,c,accounts,catalog){
  }
  if(c.field==='category'){return String(resolveCategory(transaction.category||transaction.cat||'',catalog)).trim().toLowerCase()===String(resolveCategory(c.value,catalog)).trim().toLowerCase()}
  const source=String(c.field==='category'?(transaction.category||transaction.cat||''):c.field==='merchantName'?(transaction.merchant_name||transaction.name||''):(transaction.originalStatement||transaction.original_description||transaction.name||'')).trim().toLowerCase(),value=c.value.toLowerCase()
+ if(c.field==='originalStatement'&&c.operator==='words'){
+   const words=text=>text.replace(/[^a-z0-9]+/g,' ').trim()
+   return Boolean(words(value))&&(' '+words(source)+' ').includes(' '+words(value)+' ')
+ }
  return c.operator==='exactly'?source===value:c.operator==='starts'?source.startsWith(value):source.includes(value)
 }
 export function matchesRuleCriteria(transaction,criteria,accounts=[],catalog=storedCategoryCatalog()){
