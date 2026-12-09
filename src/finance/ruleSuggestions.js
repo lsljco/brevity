@@ -75,7 +75,7 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
 }
 export function suggestionOperation(row,today){
 
- return {type:row.ruleId?'transaction.rule.update':'transaction.rule.create',...(row.ruleId?{targetId:row.ruleId}:{}),description:`${row.reason} Apply ${row.category} ${row.vendorId?'and the selected vendor ':''}to all matching past and future posted transactions.`,payload:{title:row.title,criteria:row.criteria,category:row.category,vendorId:row.vendorId,accountId:row.accountId,applyToExisting:true,createdDate:row.createdDate||today}}
+ return {type:row.ruleId?'transaction.rule.update':'transaction.rule.create',...(row.ruleId?{targetId:row.ruleId}:{}),description:`${row.reason} Apply ${row.category} ${row.vendorId?'and the selected vendor ':''}to ${row.applyToExisting===false?'matching transactions from '+(row.createdDate||today):'all matching past and future posted transactions'}.`,payload:{title:row.title,criteria:row.criteria,category:row.category,vendorId:row.vendorId,accountId:row.accountId,applyToExisting:row.applyToExisting??true,createdDate:row.createdDate||today}}
 }
 
 export function suggestionOperations(rows,today,createId=()=>crypto.randomUUID()){
