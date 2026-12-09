@@ -29,3 +29,22 @@ test('category limits replace line targets within each account and consolidate o
  const model=meetingBudgetActual(data,'2026-11','2026-11-14')
  assert.equal(model.rows.length,1);assert.equal(model.rows[0].budget,300);assert.equal(model.rows[0].posted,0)
 })
+
+test('forecast occurrences fund the full month across accounts even after posting',()=>{
+ const accounts=[{id:'a',plaidAccountId:'one'},{id:'b',plaidAccountId:'two'}]
+ const scheduled=[
+  {id:'loan',acct:'a',type:'expense',cat:'Loan',name:'Loan',start:'2026-12-03',freq:'once',amount:904.03},
+  {id:'pay',acct:'a',type:'income',name:'Payroll',start:'2026-12-04',freq:'weekly',amount:721.90},
+ ]
+ const actuals=[
+  {id:'p',accountId:'one',name:'Payroll',category:'Income',date:'2026-12-04',amount:-721.90},
+  {id:'l',accountId:'one',name:'Loan',category:'Loan',date:'2026-12-03',amount:904.03},
+  {id:'x',accountId:'two',name:'Loan',category:'Loan',date:'2026-12-07',amount:12},
+ ]
+ const model=meetingBudgetActual({accounts,scheduled,actuals},'2026-12','2026-12-08')
+ const income=model.rows.find(r=>r.direction==='income'),loan=model.rows.find(r=>r.category==='Loan')
+ assert.equal(income.budget,2887.60)
+ assert.equal(income.posted,721.90)
+ assert.equal(loan.budget,904.03)
+ assert.equal(loan.posted,916.03)
+})

@@ -79,7 +79,7 @@ function monthsFor(period){
   for(let d=new Date(start.getFullYear(),start.getMonth(),1);d<=end;d=new Date(d.getFullYear(),d.getMonth()+1,1))months.push({year:d.getFullYear(),month:d.getMonth(),key:toISO(d).slice(0,7)})
   return months
 }
-export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear,legacyAccountId,direction='expense'}){
+export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear,legacyAccountId,direction='expense',useForecastTargets=false}){
   const lines=buildBudgetLines(scheduled.filter(t=>!isTransferTransaction(t)),budget,{accountIds:new Set(accounts.map(a=>a.id))}).filter(l=>l.direction===direction)
   const owners=buildLegacyBudgetOwners(lines),months=monthsFor(period),categories=new Map()
   for(const line of lines){
@@ -87,10 +87,15 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
     const row=categories.get(category)||{category,budget:0,missingTargets:0,planningBaseline:0,missingPlan:false}
     for(const m of months){
       const target=budgetTargetForLine({budget,line,year:m.year,month:m.month,legacyYear,legacyAccountId,legacyOwners:owners})
-      if(!validNumber(target))row.missingTargets++
-      else row.budget+=Number(target)
+      const monthRange=range(new Date(m.year,m.month,1),new Date(m.year,m.month+1,0))
+      const occurrences=line.transactions.flatMap(t=>transactionOccurrencesForRange(t,monthRange))
+      const forecast=occurrences.reduce((sum,item)=>sum+item.amount,0)
+      row.planningBaseline+=forecast
       if(!line.transactions.length)row.missingPlan=true
-      for(const t of line.transactions)row.planningBaseline+=transactionOccurrencesForRange(t,range(new Date(m.year,m.month,1),new Date(m.year,m.month+1,0))).reduce((s,o)=>s+o.amount,0)
+      if(validNumber(target))row.budget+=Number(target)
+      else if(useForecastTargets&&occurrences.length)row.budget+=forecast
+      else {row.missingTargets++;continue}
+      row.hasTarget=true
     }
     categories.set(category,row)
   }
@@ -98,7 +103,7 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
     const cat=direction==='income'?'Income':budgetCategory(t)||'Uncategorized',row=categories.get(cat)||{category:cat,budget:0,missingTargets:1,planningBaseline:null,missingPlan:true}
     row.posted=(row.posted||0)+Math.abs(Number(t.amount));categories.set(cat,row)
   }
-  return [...categories.values()].map(r=>{const {missingPlan,...report}=r;return {...report,planningBaseline:missingPlan?null:round(r.planningBaseline),budget:r.missingTargets?null:round(r.budget),posted:round(r.posted||0),remaining:r.missingTargets?null:round(r.budget-(r.posted||0))}}).sort((a,b)=>b.posted-a.posted)
+  return [...categories.values()].map(r=>{const {missingPlan,hasTarget,...report}=r;const missing=useForecastTargets?!hasTarget:r.missingTargets>0;return {...report,planningBaseline:missingPlan?null:round(r.planningBaseline),budget:missing?null:round(r.budget),posted:round(r.posted||0),remaining:missing?null:round(r.budget-(r.posted||0))}}).sort((a,b)=>b.posted-a.posted)
 }
 
 export function buildMeetingPacket({cadence='daily',mode='current',now=new Date(),accounts=[],scheduled=[],actuals=[],budget={},budgetLegacyYear,budgetLegacyAccountId,actions=[],spendingReviews={},spendingSources,balanceHistory=[],pairedBalanceHistory=[],balanceDataStatus='unknown',transactionFreshnessStatus='unknown',balanceCheckedAt='',transactionCheckedAt=''}={}){
