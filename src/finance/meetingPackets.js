@@ -83,7 +83,7 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
   const lines=buildBudgetLines(scheduled.filter(t=>!isTransferTransaction(t)),budget,{accountIds:new Set(accounts.map(a=>a.id))}).filter(l=>l.direction===direction)
   const owners=buildLegacyBudgetOwners(lines),months=monthsFor(period),categories=new Map()
   for(const line of lines){
-    const category=direction==='income'?'Income':line.category||'Uncategorized'
+    const category=useForecastTargets?(line.transactions[0]?.cat||line.category||'Uncategorized'):direction==='income'?'Income':line.category||'Uncategorized'
     const row=categories.get(category)||{category,budget:0,missingTargets:0,planningBaseline:0,missingPlan:false}
     for(const m of months){
       const target=budgetTargetForLine({budget,line,year:m.year,month:m.month,legacyYear,legacyAccountId,legacyOwners:owners})
@@ -100,7 +100,7 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
     categories.set(category,row)
   }
   for(const t of posted.filter(t=>direction==='income'?Number(t.amount)<0&&isRealizedIncomeTransaction(t):Number(t.amount)>=0)){
-    const cat=direction==='income'?'Income':budgetCategory(t)||'Uncategorized',row=categories.get(cat)||{category:cat,budget:0,missingTargets:1,planningBaseline:null,missingPlan:true}
+    const cat=(useForecastTargets&&t.reportCategory)||(direction==='income'?'Income':budgetCategory(t)||'Uncategorized'),row=categories.get(cat)||{category:cat,budget:0,missingTargets:1,planningBaseline:null,missingPlan:true}
     row.posted=(row.posted||0)+Math.abs(Number(t.amount));categories.set(cat,row)
   }
   return [...categories.values()].map(r=>{const {missingPlan,hasTarget,...report}=r;const missing=useForecastTargets?!hasTarget:r.missingTargets>0;return {...report,planningBaseline:missingPlan?null:round(r.planningBaseline),budget:missing?null:round(r.budget),posted:round(r.posted||0),remaining:missing?null:round(r.budget-(r.posted||0))}}).sort((a,b)=>b.posted-a.posted)
