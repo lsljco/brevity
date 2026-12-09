@@ -414,3 +414,17 @@ test('Plaid merchant metadata survives household snapshot validation', () => {
   assert.match(validatePlaidTransactions([{...row, merchant_name:{unexpected:true}}], []), /source text/)
   assert.match(validatePlaidTransactions([{...row, unexpected:'value'}], []), /unsupported field/)
 })
+
+test('verified detailed bank categories survive a snapshot save and replay', () => {
+  const {validatePlaidTransactions}=require('../../netlify/legacy-functions/household-state.js')
+  const row=mapPlaidTransaction({
+    transaction_id:'purchase',account_id:'checking',name:'Merchant',amount:12,date:'2026-12-08',pending:false,
+    personal_finance_category:{primary:'FOOD_AND_DRINK',detailed:'FOOD_AND_DRINK_RESTAURANT'},
+  })
+  assert.equal(row.bankCategoryDetail,'FOOD_AND_DRINK_RESTAURANT')
+  assert.equal(validatePlaidTransactions([row],[]),'')
+  assert.equal(validatePlaidTransactions([row],[row]),'')
+  for(const invalid of [{unexpected:true},'x'.repeat(513)]){
+    assert.match(validatePlaidTransactions([{...row,bankCategoryDetail:invalid}],[]),/source text/)
+  }
+})
