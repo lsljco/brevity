@@ -1,3 +1,4 @@
+import SearchableInput from './SearchableInput.jsx'
 import {useFinancialListSort} from './FinancialListSort.jsx'
 import {resolveCategory,storedCategoryCatalog} from './categoryCatalog.js'
 import './TransactionRuleModal.css'
@@ -34,7 +35,6 @@ export default function TransactionRuleModal({ accounts = [], transactions = [],
   const [ruleTitle,setRuleTitle]=useState(suggestion?.title || '')
   const [startDate,setStartDate]=useState(suggestion?.createdDate || today)
   const titleId = useId()
-  const categoryListId = useId()
   const [criteria,setCriteria]=useState(suggestion?.criteria || [{field:initial?.matchField||'originalStatement',operator:initial?.matchMode||'contains',value:initial?.matchText||'',join:'and'}])
   const [vendorId,setVendorId]=useState(suggestion?.vendorId || '')
   const [proposedVendor,setProposedVendor]=useState(suggestion?.vendorId ? '' : suggestion?.vendorName || '')
@@ -124,8 +124,7 @@ export default function TransactionRuleModal({ accounts = [], transactions = [],
         <RuleCriteriaEditor criteria={criteria} onChange={setCriteria} accounts={accounts} fieldStyle={fieldStyle}/>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,180px),1fr))',gap:12,marginTop:22}}>
           <label style={{fontSize:11,color:'var(--muted)'}}>Apply category
-            <input list={categoryListId} value={category} onChange={event => setCategory(event.target.value)} placeholder="Type or select…" style={{...fieldStyle,marginTop:6}} />
-            <datalist id={categoryListId}>{categories.map(option => <option key={option} value={option} />)}</datalist>
+            <SearchableInput ariaLabel="Apply category" options={categories} value={category} onChange={event => setCategory(event.target.value)} placeholder="Type or select…" style={{...fieldStyle,marginTop:6}} />
           </label>
           <label style={{fontSize:11,color:'var(--muted)'}}>Account scope
             <select value={accountId} onChange={event => setAccountId(event.target.value)} style={{...fieldStyle,marginTop:6}}>
