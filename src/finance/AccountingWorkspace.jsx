@@ -8,7 +8,7 @@ import FinanceExport from './FinanceExport.jsx'
 import {categoryRows,categoryRenameImpact,resolveCategory} from './categoryCatalog.js'
 import {DEFAULT_TRANSACTION_CATEGORIES} from './categoryData.js'
 import './AccountingWorkspace.css'
-export default function AccountingWorkspace({data,actuals,rules,budget={},overrides={},readOnly,onReviewCategory,onRules,reconcile,recurring}){
+export default function AccountingWorkspace({data,actuals,rules,budget={},overrides={},readOnly,onEditBankTransaction,transactionEditorOpen,onReviewCategory,onRules,reconcile,recurring}){
  const [tab,setTab]=useState('Chart of Accounts'),[search,setSearch]=useState(''),[draft,setDraft]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const [viewCategory,setViewCategory]=useState(null)
  const dialog=useFinanceDialog(Boolean(draft)&&!viewCategory,()=>setDraft(null))
@@ -42,6 +42,6 @@ export default function AccountingWorkspace({data,actuals,rules,budget={},overri
      save({...draft,name})
    }}>{busy?'Preparing…':'Review deletion'}</button><button onClick={()=>{setError('');setDraft({...draft,replaceCategory:false})}}>Back</button></footer>
  </section></div>,document.body)}
- {viewCategory&&<CategoryTransactionsDrawer name={viewCategory} data={data} actuals={effectiveActuals} onClose={()=>setViewCategory(null)} backLabel={draft?'Back to deletion':'Back to categories'}/>}
+ {viewCategory&&!transactionEditorOpen&&<CategoryTransactionsDrawer onEditBankTransaction={readOnly?undefined:onEditBankTransaction} name={viewCategory} data={data} actuals={effectiveActuals} onClose={()=>setViewCategory(null)} backLabel={draft?'Back to deletion':'Back to categories'}/>}
  </section>
 }
