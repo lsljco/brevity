@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {buildRuleSuggestions} from './ruleSuggestions.js'
 import {describeRuleCriteria} from './ruleCriteria.js'
-import VendorSelector from './VendorSelector.jsx'
+import VendorPicker from './VendorPicker.jsx'
 import './AccountingWorkspace.css'
 
 export default function RuleSuggestions({planned,transactions,rules,accounts,overrides,establishedCategories,directory,onReview,onClose,onReviewTransaction}){
@@ -10,6 +10,12 @@ export default function RuleSuggestions({planned,transactions,rules,accounts,ove
  const denialKey=row=>JSON.stringify([row.id,row.evidence])
  const deny=selected=>setDenied(prev=>{const next=new Set([...prev,...selected.map(denialKey)]);localStorage.setItem('lslj_rule_suggestion_denials_v1',JSON.stringify([...next]));return next})
  const rows=report.suggestions.filter(r=>!denied.has(denialKey(r))).map(r=>({...r,category:categoryOverrides[r.id]??r.category,vendorId:vendorOverrides[r.id]??r.vendorId,vendorName:vendorNames[r.id]??r.vendorName}))
+ const savedVendors=(directory?.vendors||[]).filter(v=>!v.archived)
+ const draftVendorId=':proposed-vendor:'
+ const setVendor=(id,vendorId,name)=>{
+   setVendorOverrides(prev=>({...prev,[id]:vendorId}))
+   setVendorNames(prev=>({...prev,[id]:name}))
+ }
  const approve=async selected=>{setBusy(true);setError('');try{if(selected.length>500)throw Error('Review up to 500 rules at a time.');if(selected.some(row=>!row.category.trim()))throw Error('Choose a category for each rule.');if(await onReview(selected)!==false)onClose()}catch(e){setError(e.message)}finally{setBusy(false)}}
  return <section className="rule-suggestions" aria-label="Suggested categorization changes" style={{marginTop:20,padding:16,border:'1px solid var(--gold)',borderRadius:12}}>
   <datalist id="suggested-household-categories">{[...new Set(establishedCategories||[])].map(category=><option key={category} value={category}/>)}</datalist>
@@ -24,8 +30,12 @@ export default function RuleSuggestions({planned,transactions,rules,accounts,ove
   {rows.slice(page*20,page*20+20).map(row=><article key={row.id} style={{padding:'16px 0',borderTop:'1px solid var(--glass-border)'}}>
    <input type="checkbox" aria-label={`Select ${row.title}`} checked={selected.has(row.id)} onChange={e=>setSelected(old=>{const next=new Set(old);e.target.checked?next.add(row.id):next.delete(row.id);return next})}/><details><summary><strong>{row.ruleId?'Update existing rule':'Create rule'}: {row.title}</strong> · {row.category} · {row.vendorId?directory?.vendors?.find(v=>v.id===row.vendorId)?.name:row.vendorName} · {row.transactions.length} transactions</summary><label>Category<input list="suggested-household-categories" value={row.category} onChange={e=>setCategoryOverrides(old=>({...old,[row.id]:e.target.value}))}/></label>
    <p>{row.reason}<br/>Category: <strong>{row.category}</strong><br/>{describeRuleCriteria(row.criteria,accounts)}</p>
-   <VendorSelector label={`Vendor for ${row.title}`} fieldLabel="Vendor / payer (optional)" value={row.vendorId} onChange={value=>setVendorOverrides(prev=>({...prev,[row.id]:value}))}/>
-   {row.vendorName!==undefined&&!row.vendorId&&<label>New vendor name<input maxLength={120} value={row.vendorName} onChange={e=>setVendorNames(prev=>({...prev,[row.id]:e.target.value}))}/></label>}
+   <span className="field-label">Vendor / payer (optional)</span>
+   <VendorPicker label={`Vendor for ${row.title}`} options={!row.vendorId&&row.vendorName?[{id:draftVendorId,name:row.vendorName},...savedVendors]:savedVendors}
+     value={row.vendorId||(row.vendorName?draftVendorId:'')}
+     onChange={id=>{if(id!==draftVendorId)setVendor(row.id,id,'')}}
+     onCreate={name=>{const existing=savedVendors.find(v=>v.name.toLowerCase()===name.toLowerCase());setVendor(row.id,existing?.id||'',existing?'':name)}}/>
+   {!row.vendorId&&row.vendorName&&<small>Approving creates the vendor {row.vendorName}.</small>}
    {row.transactions.some(tx=>tx.pending)&&<p>Pending purchases will be categorized when posted.</p>}
    <details><summary>{row.transactions.length} matching transactions</summary>{row.transactions.map((tx,i)=><p key={tx.id||i}>{tx.date} · {tx.originalStatement||tx.original_description||tx.name} · ${Math.abs(Number(tx.amount)).toFixed(2)}<br/>Current category: {tx.category||tx.cat||'Uncategorized'} → {row.category}</p>)}</details>
    <div style={{display:'flex',gap:10,marginTop:12}}><button type="button" disabled={busy||!row.category.trim()} onClick={()=>approve([row])}>Review changes</button><button type="button" disabled={busy} onClick={()=>deny([row])}>Dismiss</button></div>
