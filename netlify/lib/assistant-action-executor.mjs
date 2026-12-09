@@ -138,7 +138,10 @@ export function applyRecordOperation(value, operation, createId = randomUUID, co
   if(operation.type.startsWith('health.care.'))return {before,after:applyCareAction(value,operation,{actor:context.actor,now:context.now||(()=>new Date()),createId})}
   if(GOVERNANCE_TYPES.includes(operation.type))return {before,after:applyGovernance(value,operation,{actor:context.actor,now:context.now||(()=>new Date()),createId,governanceContext:context.governanceContext})}
   if(operation.type.startsWith('orchestration.'))return {before,after:applyOrchestration(value,operation,{actor:context.actor,now:context.now||(()=>new Date()),createId,orchestrationCase:context.orchestrationCase})}
-  if(operation.type.startsWith('vendor.'))return {before,after:applyVendorOperation(value,operation,createId)}
+  if(operation.type.startsWith('vendor.')){
+    if(operation.type==='vendor.create'&&operation.targetId&&value?.vendors?.some(v=>v.id===operation.targetId))throw Error('Vendor identity already exists. Refresh the suggestions.')
+    return {before,after:applyVendorOperation(value,operation,operation.type==='vendor.create'&&operation.targetId?()=>operation.targetId:createId)}
+  }
   if(operation.type==='apple.sources.update')return {before,after:normalizeAppleSources(operation.payload).sources}
   if(operation.type.startsWith('education.hub.'))return {before,after:applyLearningItem(value,operation)}
   if(operation.type==='module.configuration.update')return {before,after:applyModulePatch(value,operation.payload)}
@@ -812,7 +815,8 @@ export async function prepareRecordOperations({ proposal, selections = {}, sessi
         if(!Array.isArray(items)||!items.some(item=>item.id===operation.payload.expenseId))throw new Error('That expense no longer exists. Refresh Finance.')
       }
       if(['transaction.rule.create','transaction.rule.update','recurring.create','recurring.update','debt.create','debt.update','project.create','project.update'].includes(operation.type)&&operation.payload?.vendorId){
-        const directory=await resources.read(VENDOR_RESOURCE)
+        const staged=prepared.find(change=>change.resource===VENDOR_RESOURCE)
+        const directory=staged?{value:staged.after}:await resources.read(VENDOR_RESOURCE)
         if(!directory.value?.vendors?.some(v=>v.id===operation.payload.vendorId&&!v.archived&&vendorVisible(v,session)))throw new Error('Choose an available vendor you can access for this record.')
       }
       if(operation.type==='recurring.update'&&operation.payload.reconciliation){
