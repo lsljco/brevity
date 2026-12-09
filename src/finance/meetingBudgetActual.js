@@ -18,13 +18,13 @@ export function meetingBudgetActual(data,month,asOf){
  const available=linked&&(transactions.length>0||data.transactionFreshnessStatus==='fresh')
  const grouped=new Map()
  for(const account of accounts)for(const direction of ['expense','income']){
-  const accountRows=budgetReport({scheduled:data.scheduled||[],budget:data.budget||{},accounts:[account],period:{from,to:end},posted:transactions.filter(t=>t.accountId===account.plaidAccountId),legacyYear:data.budgetLegacyYear,legacyAccountId:data.budgetLegacyAccountId,direction})
+  const accountRows=budgetReport({scheduled:data.scheduled||[],budget:data.budget||{},accounts:[account],period:{from,to:end},posted:transactions.filter(t=>t.accountId===account.plaidAccountId),legacyYear:data.budgetLegacyYear,legacyAccountId:data.budgetLegacyAccountId,useForecastTargets:true,direction})
   if(direction==='expense')for(const limit of Object.values(data.budget?.categoryLimits||{}).filter(l=>l.accountId===account.id&&l.month===month)){
    let row=accountRows.find(r=>r.category.toLowerCase()===limit.category.toLowerCase())
    if(!row){row={category:limit.category,posted:0};accountRows.push(row)}
    row.budget=Number(limit.amount);row.displayName=limit.displayName||limit.category
   }
-  for(const row of accountRows){const key=direction+':'+row.category,prior=grouped.get(key);grouped.set(key,{...row,direction,budget:prior?(prior.budget==null||row.budget==null?null:prior.budget+row.budget):row.budget,posted:available?(prior?.posted||0)+row.posted:null})}
+  for(const row of accountRows){const key=direction+':'+row.category,prior=grouped.get(key);grouped.set(key,{...row,direction,budget:prior?.budget==null?row.budget:prior.budget+(row.budget??0),posted:available?(prior?.posted||0)+row.posted:null})}
  }
  const rows=[...grouped.values()]
 
