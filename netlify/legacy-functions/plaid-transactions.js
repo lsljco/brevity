@@ -48,6 +48,7 @@ function mapPlaidTransaction(transaction, { institution = '', itemId = '' } = {}
     originalStatement:transaction.original_description || transaction.name,
     amount:transaction.amount,
     date:transaction.date || transaction.authorized_date,
+    ...(transaction.personal_finance_category?.detailed?{bankCategoryDetail:transaction.personal_finance_category.detailed}:{}),
     category:transaction.personal_finance_category?.primary || transaction.category?.[0] || 'Other',
     type:transaction.amount > 0 ? 'expense' : 'income',
     institution,
