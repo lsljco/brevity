@@ -5,7 +5,7 @@ import {useFinanceDialog} from './useFinanceDialog.js'
 import SortableFinancialTable from './SortableFinancialTable.jsx'
 import {fmtMoney} from './projection.js'
 
-export default function CategoryTransactionsDrawer({name,data,actuals,onClose,backLabel}) {
+export default function CategoryTransactionsDrawer({name,data,actuals,onClose,backLabel,onEditBankTransaction}) {
  const dialog=useFinanceDialog(true,onClose)
  const records=useMemo(()=>categoryTransactions(name,{catalog:data.categoryCatalog,scheduled:data.transactions,actuals}),[name,data.categoryCatalog,data.transactions,actuals])
  const table=(items,bank)=>{
@@ -19,7 +19,8 @@ export default function CategoryTransactionsDrawer({name,data,actuals,onClose,ba
          const account=id&&data.accounts.find(a=>a.id===id||a.plaidAccountId===id)
          const amount=Number(row.amount)
          const credit=bank?amount<0:row.type==='income'
-         return <tr key={row.id||index}><td>{date(row)||'—'}</td><td>{row.name||row.merchant_name||row.originalStatement||'Unnamed transaction'}{row.splits?.length>0&&<small> · Split transaction</small>}</td><td>{account?.name||row.accountName||'Unlinked account'}</td><td>{Number.isFinite(amount)?(credit?'+':'−')+fmtMoney(Math.abs(amount)):'—'}</td><td>{bank?(row.pending?'Pending':'Posted'):(row.freq||'Once')}</td></tr>
+         const description=row.name||row.merchant_name||row.originalStatement||'Unnamed transaction'
+         return <tr key={row.id||index}><td>{date(row)||'—'}</td><td>{bank&&row.id&&onEditBankTransaction?<button type="button" className="rule-back" aria-label={'Edit '+description} onClick={()=>onEditBankTransaction(row)}>{description}</button>:description}{row.splits?.length>0&&<small> · Split transaction</small>}</td><td>{account?.name||row.accountName||'Unlinked account'}</td><td>{Number.isFinite(amount)?(credit?'+':'−')+fmtMoney(Math.abs(amount)):'—'}</td><td>{bank?(row.pending?'Pending':'Posted'):(row.freq||'Once')}</td></tr>
        })}</tbody></SortableFinancialTable></div>}
    </section>
  }
