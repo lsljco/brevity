@@ -1,12 +1,14 @@
 import {useMemo,useState} from 'react'
 import {buildRuleSuggestions} from './ruleSuggestions.js'
 import {describeRuleCriteria} from './ruleCriteria.js'
+import {mergeCategoryOptions} from './categoryData.js'
 import VendorPicker from './VendorPicker.jsx'
 import './AccountingWorkspace.css'
 
 export default function RuleSuggestions({planned,transactions,rules,accounts,overrides,establishedCategories,directory,onReview,onRevise,onClose,onReviewTransaction}){
  const report=useMemo(()=>buildRuleSuggestions({planned,transactions,rules,accounts,overrides,establishedCategories,directory}),[planned,transactions,rules,accounts,overrides,establishedCategories,directory])
  const [denied,setDenied]=useState(()=>{try{return new Set(JSON.parse(localStorage.getItem('lslj_rule_suggestion_denials_v1')||'[]'))}catch{return new Set()}}),[page,setPage]=useState(0),[selected,setSelected]=useState(new Set()),[categoryOverrides,setCategoryOverrides]=useState({}),[vendorOverrides,setVendorOverrides]=useState({}),[vendorNames,setVendorNames]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const categoryOptions=useMemo(()=>mergeCategoryOptions(establishedCategories),[establishedCategories])
  const denialKey=row=>JSON.stringify([row.id,row.evidence])
  const deny=selected=>setDenied(prev=>{const next=new Set([...prev,...selected.map(denialKey)]);localStorage.setItem('lslj_rule_suggestion_denials_v1',JSON.stringify([...next]));return next})
  const rows=report.suggestions.filter(r=>!denied.has(denialKey(r))).map(r=>({...r,category:categoryOverrides[r.id]??r.category,vendorId:vendorOverrides[r.id]??r.vendorId,vendorName:vendorNames[r.id]??r.vendorName}))
@@ -18,7 +20,7 @@ export default function RuleSuggestions({planned,transactions,rules,accounts,ove
  }
  const approve=async selected=>{setBusy(true);setError('');try{if(selected.length>500)throw Error('Review up to 500 rules at a time.');if(selected.some(row=>!row.category.trim()))throw Error('Choose a category for each rule.');if(await onReview(selected)!==false)onClose()}catch(e){setError(e.message)}finally{setBusy(false)}}
  return <section className="rule-suggestions" aria-label="Suggested categorization changes" style={{marginTop:20,padding:16,border:'1px solid var(--gold)',borderRadius:12}}>
-  <datalist id="suggested-household-categories">{[...new Set(establishedCategories||[])].map(category=><option key={category} value={category}/>)}</datalist>
+  <datalist id="suggested-household-categories">{categoryOptions.map(category=><option key={category} value={category}/>)}</datalist>
   <h3>Suggested category and vendor matches</h3>
   <details><summary>How suggestions work</summary><p>Rules apply to matching past and future posted transactions. You review changes before applying them.</p></details>
   <p>{rows.length} proposals · {report.unresolved.length} transactions need a closer look. Historical coverage is limited to bank history imported into Brevity.</p>
