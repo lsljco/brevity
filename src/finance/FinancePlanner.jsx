@@ -1,7 +1,8 @@
+import {mergeCategoryOptions,DEFAULT_TRANSACTION_CATEGORIES} from './categoryData.js'
 import {labelTransactionCategory,labelRuleCategories} from './categoryCatalog.js'
 const AccountingWorkspace=lazy(()=>import('./AccountingWorkspace.jsx'))
 const BulkTransactionEditor=lazy(()=>import('./BulkTransactionEditor.jsx'))
-import {buildRuleSuggestions,suggestionOperation} from './ruleSuggestions.js'
+import {buildRuleSuggestions,suggestionOperations} from './ruleSuggestions.js'
 import {describeRuleCriteria} from './ruleCriteria.js'
 import {useFinancialListSort} from './FinancialListSort.jsx'
 import SortableFinancialTable from './SortableFinancialTable.jsx'
@@ -1552,7 +1553,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const unmappedActuals = actualAccountScope.unmapped
 
   const reviewedCategoryOverrides=useMemo(()=>{const sources=new Map(retainedActuals.map(t=>[t.id,t]));return Object.fromEntries(Object.entries(txOverrides).map(([id,o])=>[id,{...sources.get(id),...o}]))},[retainedActuals,txOverrides])
-  const establishedCategories=useMemo(()=>[...(data.categoryCatalog||[]).map(row=>row.name),...data.transactions.map(tx=>tx.cat||tx.category),...Object.values(dailyBudget.categoryLimits||{}).map(row=>row.category)].filter(Boolean),[data.transactions,data.categoryCatalog,dailyBudget])
+  const establishedCategories=useMemo(()=>mergeCategoryOptions(DEFAULT_TRANSACTION_CATEGORIES,[...(data.categoryCatalog||[]).map(row=>row.name),...data.transactions.map(tx=>tx.cat||tx.category),...Object.values(dailyBudget.categoryLimits||{}).map(row=>row.category)].filter(Boolean)),[data.transactions,data.categoryCatalog,dailyBudget])
   const categoryReviewIds=useMemo(()=>{
     const report=buildRuleSuggestions({planned:data.transactions,transactions:retainedActuals,rules:txRules,overrides:txOverrides,establishedCategories,accounts:data.accounts,directory:vendorDirectory})
     return new Set([...report.unresolved.map(r=>r.transaction.id),...report.suggestions.flatMap(r=>r.transactions.map(t=>t.id))])
@@ -2094,12 +2095,12 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     await syncSharedState(localStorage)
     const current=loadData(),actuals=JSON.parse(localStorage.getItem(PLAID_ACTUALS_KEY)||'[]'),currentRules=JSON.parse(localStorage.getItem('lslj_tx_rules_v1')||'[]')
     const directory=await vendorRequest()
-    const fresh=buildRuleSuggestions({planned:current.transactions,transactions:actuals,rules:currentRules,overrides:JSON.parse(localStorage.getItem('lslj_tx_overrides_v1')||'{}'),establishedCategories:[...(current.categoryCatalog||[]).map(row=>row.name),...current.transactions.map(tx=>tx.cat||tx.category),...Object.values(loadBudget().categoryLimits||{}).map(row=>row.category)].filter(Boolean),accounts:current.accounts,directory})
+    const fresh=buildRuleSuggestions({planned:current.transactions,transactions:actuals,rules:currentRules,overrides:JSON.parse(localStorage.getItem('lslj_tx_overrides_v1')||'{}'),establishedCategories:mergeCategoryOptions(DEFAULT_TRANSACTION_CATEGORIES,[...(current.categoryCatalog||[]).map(row=>row.name),...current.transactions.map(tx=>tx.cat||tx.category),...Object.values(loadBudget().categoryLimits||{}).map(row=>row.category)].filter(Boolean)),accounts:current.accounts,directory})
     for(const row of selected){
       const found=fresh.suggestions.find(r=>r.id===row.id)
       if(!found||found.evidence!==row.evidence||JSON.stringify(found.transactions)!==JSON.stringify(row.transactions))throw Error('The projected plan, rules, or matching transactions changed. Reopen suggestions to review the latest information.')
     }
-    return stageDirectFinanceReview({summary:`Approve ${selected.length} categorization rules for matching past and future transactions`,operations:selected.map(row=>suggestionOperation(row,todayKey)),storageKey:'lslj_tx_rules_v1',expectedVersion:getAcknowledgedSharedStateVersion(localStorage,'lslj_tx_rules_v1'),surfaceError:true})
+    return stageDirectFinanceReview({summary:`Approve ${selected.length} categorization rules for matching past and future transactions`,operations:suggestionOperations(selected,todayKey),storageKey:'lslj_tx_rules_v1',expectedVersion:getAcknowledgedSharedStateVersion(localStorage,'lslj_tx_rules_v1'),surfaceError:true})
   }
   const reviewTransactionRuleRemoval = rule => stageDirectFinanceReview({
     summary:`Remove categorization rule ${rule.name || rule.id}`,
@@ -3179,7 +3180,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             <button type="button" onClick={()=>openScheduledTransactions()} aria-pressed={!showActuals}>Scheduled transactions</button>
             <span>{financeAccountScopeLabel} · {financeRange.from} through {financeRange.to}</span>
           </div>
-          {showActuals&&!readOnly&&<details style={{margin:'16px 0'}}><summary>Automatic category and vendor suggestions</summary><RuleSuggestions planned={data.transactions} transactions={plaidActuals||[]} rules={txRules} overrides={txOverrides} establishedCategories={establishedCategories} accounts={data.accounts} directory={vendorDirectory} onReview={reviewRuleSuggestions} onClose={()=>{}} onReviewTransaction={openActualTxModal}/></details>}
+          {!readOnly&&<RuleSuggestions planned={data.transactions} transactions={plaidActuals||[]} rules={txRules} overrides={txOverrides} establishedCategories={establishedCategories} accounts={data.accounts} directory={vendorDirectory} onReview={reviewRuleSuggestions} onClose={()=>{}} onReviewTransaction={openActualTxModal}/>}
           <TransactionListControls categories={[...filteredActuals.map(t=>t.category),...fd.transactions.map(t=>t.cat)]} options={transactionListOptions} onChange={options=>{setTransactionListOptions(options);setVendorOrder(options.sortBy==='vendor'?options.sortDirection:'')}}/>
 
           {/* ── Monthly totals summary ── */}

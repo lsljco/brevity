@@ -12,7 +12,7 @@ import {productionConversationRepository} from '../lib/assistant-conversation-st
 import {recordUsage} from '../lib/usage-metrics.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import householdAuth from '../lib/household-auth.cjs'
-import { isCategorizationBundle, normalizeActionProposal, normalizePermissionMatrix, permissionForOperation, selectedOperation } from '../lib/assistant-action-contract.mjs'
+import { isMerchantRuleBundle, isCategorizationBundle, normalizeActionProposal, normalizePermissionMatrix, permissionForOperation, selectedOperation } from '../lib/assistant-action-contract.mjs'
 import { productionAssistantActionRepository } from '../lib/assistant-action-repository.mjs'
 import { assertExactExpectedVersions, commitPreparedRecordOperations, createProductionActionResources, prepareRecordOperations, recordForOperation, resourceForOperation, resourceLastActionId, sameResourceValue } from '../lib/assistant-action-executor.mjs'
 import { productionMealPlanRepository } from '../lib/meal-plan-store.mjs'
@@ -255,7 +255,8 @@ export async function prepareDirectProposal({input,session,permissions,repositor
   try{
     proposal=normalizeActionProposal({summary:input.summary,operations:requested},{member:session.member,role:session.role,now,id})
   }catch(error){throw Object.assign(error,{code:'INVALID_ACTION'})}
-  const resource=resourceForOperation(proposal.operations[0]),expectedVersion=Number(input.expectedVersion)
+  const primary=isMerchantRuleBundle(proposal.operations)?proposal.operations.find(op=>op.type!=='vendor.create'):proposal.operations[0]
+  const resource=resourceForOperation(primary),expectedVersion=Number(input.expectedVersion)
   const multiResource=proposal.operations.some(operation=>resourceForOperation(operation)!==resource)
   const categorizationBundle=isCategorizationBundle(proposal.operations)
   if(multiResource&&!categorizationBundle&&!proposal.operations.some(op=>op.type==='orchestration.recovery.update'&&['activate','end'].includes(op.payload.intent)))throw Object.assign(new Error('Each direct Action Mode review must change one versioned record group.'),{code:'INVALID_ACTION'})

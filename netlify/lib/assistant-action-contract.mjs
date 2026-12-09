@@ -791,7 +791,16 @@ export function normalizeActionOperation(input = {}) {
   return operation
 }
 
+export function isMerchantRuleBundle(operations) {
+ const creates=operations.filter(op=>op.type==='vendor.create')
+ const rules=operations.filter(op=>['transaction.rule.create','transaction.rule.update'].includes(op.type))
+ const ids=new Set(creates.map(op=>op.targetId))
+ return creates.length>0&&rules.length>0&&creates.length+rules.length===operations.length&&ids.size===creates.length&&
+   operations.slice(0,creates.length).every(op=>op.type==='vendor.create')&&
+   creates.every(op=>/^[0-9a-f-]{36}$/i.test(op.targetId||'')&&Object.keys(op.payload||{}).every(key=>['name','accessMembers'].includes(key))&&!op.payload.accessMembers?.length&&rules.some(rule=>rule.payload?.vendorId===op.targetId))
+}
 export function isCategorizationBundle(operations) {
+  if(isMerchantRuleBundle(operations))return true
   if(operations.length!==2)return false
   const [assignment,related]=operations
   if(assignment.type!=='transaction.categorize')return false
@@ -805,7 +814,9 @@ export function normalizeActionProposal(input = {}, { member, role = 'member', n
   if(categoryYear&&requestedOperations.length>12)throw new Error('Review no more than twelve category budget months at a time.')
   const ruleBatch=requestedOperations.length>0&&requestedOperations.every(op=>['transaction.rule.create','transaction.rule.update'].includes(op.type))
   if(ruleBatch&&requestedOperations.length>500)throw new Error('Review up to 500 categorization rules at a time.')
-  const operations = requestedOperations.slice(0, ruleBatch?500:categoryYear?12:MAX_OPERATIONS).map(normalizeActionOperation)
+  const merchantBatch=isMerchantRuleBundle(requestedOperations)
+  if(merchantBatch&&requestedOperations.filter(op=>op.type!=='vendor.create').length>500)throw Error('Review up to 500 categorization rules at a time.')
+  const operations = requestedOperations.slice(0, merchantBatch?1000:ruleBatch?500:categoryYear?12:MAX_OPERATIONS).map(normalizeActionOperation)
   if (!operations.length) throw new Error('The assistant did not identify a supported Brevity action.')
   if (operations.filter(operation => operation.domain === 'calendar').length > 1) throw new Error('For safety, each Family Calendar confirmation can change only one event.')
   const resourceGroups = new Set(operations.map(resourceGroupForOperation))
