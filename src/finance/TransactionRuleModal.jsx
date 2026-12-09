@@ -26,27 +26,29 @@ function ruleDescription(rule, accounts, vendors) {
   return { text, category, vendor, account:account?.name || '', applyToExisting:Boolean(rule?.applyToExisting) }
 }
 
-export default function TransactionRuleModal({ accounts = [], transactions = [], rules = [], overrides = {}, establishedCategories = [], planned = [], onReviewSuggestions, onReviewTransaction, today, initial = null, onReviewCreate, onReviewDelete, onClose }) {
+export default function TransactionRuleModal({ accounts = [], transactions = [], rules = [], overrides = {}, establishedCategories = [], planned = [], onRevise, onReviewSuggestions, onReviewTransaction, today, initial = null, onReviewCreate, onReviewDelete, onClose }) {
+  const suggestion = initial?.suggestion
   const editorRef=useRef(null)
   const [editingRule,setEditingRule]=useState(null)
   const [showSuggestions,setShowSuggestions]=useState(false)
-  const [ruleTitle,setRuleTitle]=useState('')
-  const [startDate,setStartDate]=useState(today)
+  const [ruleTitle,setRuleTitle]=useState(suggestion?.title || '')
+  const [startDate,setStartDate]=useState(suggestion?.createdDate || today)
   const titleId = useId()
   const categoryListId = useId()
-  const [criteria,setCriteria]=useState([{field:initial?.matchField||'originalStatement',operator:initial?.matchMode||'contains',value:initial?.matchText||'',join:'and'}])
-  const [vendorId,setVendorId]=useState('')
+  const [criteria,setCriteria]=useState(suggestion?.criteria || [{field:initial?.matchField||'originalStatement',operator:initial?.matchMode||'contains',value:initial?.matchText||'',join:'and'}])
+  const [vendorId,setVendorId]=useState(suggestion?.vendorId || '')
+  const [proposedVendor,setProposedVendor]=useState(suggestion?.vendorId ? '' : suggestion?.vendorName || '')
   const {directory}=useVendorDirectory()
   const ruleSort=useFinancialListSort([{key:'date',label:'Date',value:rule=>rule.createdDate||null},{key:'name',label:'Name',value:rule=>rule.name||ruleDescription(rule,accounts,directory?.vendors||[]).text},{key:'description',label:'Description',value:rule=>ruleDescription(rule,accounts,directory?.vendors||[]).text},{key:'category',label:'Category',value:rule=>ruleDescription(rule,accounts,directory?.vendors||[]).category},{key:'vendor',label:'Vendor',value:rule=>ruleDescription(rule,accounts,directory?.vendors||[]).vendor||null}],'categorization rules')
-  const [category, setCategory] = useState(initial?.category || '')
-  const [accountId, setAccountId] = useState(initial?.accountId || '')
+  const [category, setCategory] = useState(suggestion?.category || initial?.category || '')
+  const [accountId, setAccountId] = useState(suggestion?.accountId || initial?.accountId || '')
   const [applyToExisting, setApplyToExisting] = useState(true)
   const [preparing, setPreparing] = useState('')
   const [error, setError] = useState('')
 
   const categories = useMemo(
-    () => mergeCategoryOptions(DEFAULT_TRANSACTION_CATEGORIES, transactions.map(transactionCategories), rules.map(rule => rule?.actions?.updateCategory?.value)),
-    [rules, transactions],
+    () => mergeCategoryOptions(DEFAULT_TRANSACTION_CATEGORIES, establishedCategories, transactions.map(transactionCategories), rules.map(rule => rule?.actions?.updateCategory?.value)),
+    [rules, transactions, establishedCategories],
   )
   const previewRule = useMemo(() => ({applyToExisting:true,criteria,conditions:{accounts:{on:Boolean(accountId),value:accountId}}}),[criteria,accountId])
   const matches = useMemo(() => transactions.filter(transaction => transactionMatchesRule(transaction,previewRule,accounts)),[accounts,previewRule,transactions])
@@ -68,11 +70,11 @@ export default function TransactionRuleModal({ accounts = [], transactions = [],
   }
   const reviewCreate = async () => {
     let normalized
-    try{normalized=normalizeRuleCriteria(criteria);if(editingRule&&!ruleTitle.trim())throw Error('Enter a rule name.');if(!category.trim())throw Error('Choose the category Brevity should apply.')}catch(cause){setError(cause.message);return}
+    try{normalized=normalizeRuleCriteria(criteria);if((editingRule||suggestion)&&!ruleTitle.trim())throw Error('Enter a rule name.');if(!category.trim())throw Error('Choose the category Brevity should apply.')}catch(cause){setError(cause.message);return}
     setPreparing('create')
     setError('')
     try {
-      const prepared = await onReviewCreate({ ...(editingRule?{ruleId:editingRule.id,title:ruleTitle}:{}), criteria:normalized, vendorId, vendorName:directory?.vendors?.find(v=>v.id===vendorId)?.name||'', category:category.trim(), accountId, applyToExisting, createdDate:startDate })
+      const prepared = await onReviewCreate({ ...(suggestion?{title:ruleTitle}:{}), ...(editingRule?{ruleId:editingRule.id,title:ruleTitle}:{}), criteria:normalized, vendorId, vendorName:directory?.vendors?.find(v=>v.id===vendorId)?.name||proposedVendor, category:category.trim(), accountId, applyToExisting, createdDate:startDate })
       if (prepared !== false) onClose()
     } catch (cause) {
       setError(cause?.message || 'This rule could not be prepared for review.')
@@ -100,23 +102,23 @@ export default function TransactionRuleModal({ accounts = [], transactions = [],
         <div style={{display:'flex',justifyContent:'space-between',gap:16,alignItems:'flex-start'}}>
           <div>
             <p style={{margin:'0 0 5px',fontSize:10,textTransform:'uppercase',letterSpacing:'.14em',color:'var(--gold)'}}>Posted bank activity</p>
-            <h2 id={titleId} style={{margin:0,fontSize:24,color:'var(--white)'}}>{editingRule?'Edit rule':'Categorization rules'}</h2>
+            <h2 id={titleId} style={{margin:0,fontSize:24,color:'var(--white)'}}>{suggestion?'Revise rule':editingRule?'Edit rule':'Categorization rules'}</h2>
             <p style={{margin:'8px 0 0',fontSize:12,lineHeight:1.5,color:'var(--muted)'}}>When a transaction posts, Brevity can match your criteria and apply your chosen category and vendor or payer. Bank amounts, dates, and source descriptions stay unchanged.</p>
           </div>
           <button type="button" aria-label="Close categorization rules" onClick={onClose} style={{border:0,background:'transparent',color:'var(--muted)',fontSize:22,cursor:'pointer'}}>×</button>
         </div>
 
-        {initial && !editingRule ? <div role="status" style={{marginTop:18,padding:'10px 12px',borderRadius:10,background:'rgba(197,164,109,.08)',border:'1px solid rgba(197,164,109,.2)',fontSize:11,lineHeight:1.5,color:'var(--muted)'}}>Started from <strong style={{color:'var(--soft-white)'}}>{initial.matchText}</strong>. Adjust the rule below, then return to the transaction editor to review the individual category change.</div> : null}
+        {initial && !suggestion && !editingRule ? <div role="status" style={{marginTop:18,padding:'10px 12px',borderRadius:10,background:'rgba(197,164,109,.08)',border:'1px solid rgba(197,164,109,.2)',fontSize:11,lineHeight:1.5,color:'var(--muted)'}}>Started from <strong style={{color:'var(--soft-white)'}}>{initial.matchText}</strong>. Adjust the rule below, then return to the transaction editor to review the individual category change.</div> : null}
 
-        {editingRule&&<div style={{display:'grid',gap:12,marginTop:16}}>
-          <button type="button" className="rule-back" disabled={Boolean(preparing)} onClick={backToRules}>Back to rules</button>
+        {(editingRule||suggestion)&&<div style={{display:'grid',gap:12,marginTop:16}}>
+          {editingRule&&<button type="button" className="rule-back" disabled={Boolean(preparing)} onClick={backToRules}>Back to rules</button>}
           <label>Rule name<input style={fieldStyle} value={ruleTitle} onChange={event=>setRuleTitle(event.target.value)} maxLength={300}/></label>
           <label>Rule start date<input type="date" style={fieldStyle} value={startDate} onChange={event=>setStartDate(event.target.value)}/></label>
-          <small>Changes keep this rule’s identity and priority. The start date applies when past matches are not included.</small>
+          {editingRule&&<small>Changes keep this rule’s identity and priority. The start date applies when past matches are not included.</small>}
         </div>}
 
-        {!editingRule&&onReviewSuggestions&&<div style={{marginTop:18}}><button type="button" className="rule-back" onClick={()=>setShowSuggestions(v=>!v)}>{showSuggestions?'Hide suggested changes':'Find suggested categories and vendors'}</button>
-          {showSuggestions&&<RuleSuggestions planned={planned} transactions={transactions} rules={rules} overrides={overrides} establishedCategories={establishedCategories} accounts={accounts} directory={directory} onReview={onReviewSuggestions} onClose={onClose} onReviewTransaction={tx=>{onClose();onReviewTransaction?.(tx)}}/>}
+        {!suggestion&&!editingRule&&onReviewSuggestions&&<div style={{marginTop:18}}><button type="button" className="rule-back" onClick={()=>setShowSuggestions(v=>!v)}>{showSuggestions?'Hide suggested changes':'Find suggested categories and vendors'}</button>
+          {showSuggestions&&<RuleSuggestions planned={planned} transactions={transactions} rules={rules} overrides={overrides} establishedCategories={establishedCategories} accounts={accounts} directory={directory} onRevise={onRevise} onReview={onReviewSuggestions} onClose={onClose} onReviewTransaction={tx=>{onClose();onReviewTransaction?.(tx)}}/>}
         </div>}
 
         <RuleCriteriaEditor criteria={criteria} onChange={setCriteria} accounts={accounts} fieldStyle={fieldStyle}/>
@@ -133,7 +135,7 @@ export default function TransactionRuleModal({ accounts = [], transactions = [],
           </label>
         </div>
 
-        <div style={{marginTop:16}}><VendorSelector value={vendorId} onChange={setVendorId} label="Rule vendor or payer" fieldLabel="Vendor / payer"/></div>
+        <div style={{marginTop:16}}>{proposedVendor ? <div><span>Proposed vendor: {proposedVendor}</span>{' '}<button type="button" onClick={()=>setProposedVendor('')}>Remove or change vendor</button></div> : <VendorSelector value={vendorId} onChange={setVendorId} label="Rule vendor or payer" fieldLabel="Vendor / payer"/>}</div>
 
         <label style={{display:'flex',alignItems:'flex-start',gap:10,marginTop:14,padding:'12px 14px',borderRadius:10,border:'1px solid rgba(255,255,255,.1)',color:'var(--soft-white)',fontSize:12,cursor:'pointer'}}>
           <input type="checkbox" checked={applyToExisting} onChange={event => setApplyToExisting(event.target.checked)} style={{width:18,height:18,margin:0,accentColor:'var(--gold)'}} />
@@ -143,14 +145,14 @@ export default function TransactionRuleModal({ accounts = [], transactions = [],
         <div style={{marginTop:14,padding:'12px 14px',borderRadius:11,background:'rgba(197,164,109,.07)',border:'1px solid rgba(197,164,109,.18)',fontSize:12,color:'var(--muted)',lineHeight:1.5}}>
           <strong style={{color:'var(--soft-white)'}}>{matches.length} posted sample{matches.length === 1 ? '' : 's'} found.</strong>{' '}
           {applyToExisting ? `These ${matches.length} existing posted matches will be updated after approval.` : `The preview checks current history only; these past matches will not be changed. The rule starts ${startDate}.`}
-          {matches.slice(0, 3).map(transaction => <div key={transaction.id} style={{marginTop:5,color:'var(--soft-white)'}}>• {transaction.originalStatement || transaction.original_description || transaction.name}</div>)}
+          {matches.slice(0, 3).map(transaction => <div key={transaction.id} style={{marginTop:5,color:'var(--soft-white)'}}>• {transaction.originalStatement || transaction.original_description || transaction.name} · {Math.abs(Number(transaction.amount)).toLocaleString("en-US",{style:"currency",currency:"USD"})}</div>)}
         </div>
 
         {error ? <p role="alert" style={{margin:'12px 0 0',color:'var(--expense-color)',fontSize:12}}>{error}</p> : null}
         <button type="button" onClick={reviewCreate} disabled={Boolean(preparing)} style={{width:'100%',marginTop:14,padding:12,border:0,borderRadius:11,background:'var(--gold)',color:'var(--black)',font:'inherit',fontSize:13,fontWeight:700,cursor:preparing?'wait':'pointer'}}>{preparing === 'create' ? 'Preparing review…' : editingRule?'Review rule changes':'Review new rule'}</button>
         {editingRule&&<button type="button" className="rule-delete" disabled={Boolean(preparing)} onClick={()=>reviewDelete(editingRule)}>Delete rule</button>}
 
-        {!editingRule&&<div style={{marginTop:24,paddingTop:18,borderTop:'1px solid rgba(255,255,255,.08)'}}>
+        {!suggestion&&!editingRule&&<div style={{marginTop:24,paddingTop:18,borderTop:'1px solid rgba(255,255,255,.08)'}}>
           <p style={{margin:'0 0 10px',fontSize:10,textTransform:'uppercase',letterSpacing:'.12em',color:'var(--muted)'}}>Active rules · {rules.length}</p>
           {rules.length>0&&ruleSort.controls}
           {rules.length === 0 ? <p style={{margin:0,fontSize:12,color:'var(--muted)'}}>No automatic categorization rules are active.</p> : ruleSort.sortRows(rules).map(rule => {

@@ -2091,6 +2091,10 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     storageKey:'lslj_tx_rules_v1',
     surfaceError:true,
   })
+  const reviseRuleSuggestion = suggestion => {
+    setTransactionRuleInitial({suggestion})
+    setShowTransactionRules(true)
+  }
   const reviewRuleSuggestions = async selected => {
     await syncSharedState(localStorage)
     const current=loadData(),actuals=JSON.parse(localStorage.getItem(PLAID_ACTUALS_KEY)||'[]'),currentRules=JSON.parse(localStorage.getItem('lslj_tx_rules_v1')||'[]')
@@ -2100,7 +2104,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       const found=fresh.suggestions.find(r=>r.id===row.id)
       if(!found||found.evidence!==row.evidence||JSON.stringify(found.transactions)!==JSON.stringify(row.transactions))throw Error('The projected plan, rules, or matching transactions changed. Reopen suggestions to review the latest information.')
     }
-    return stageDirectFinanceReview({summary:`Approve ${selected.length} categorization rules for matching past and future transactions`,operations:suggestionOperations(selected,todayKey),storageKey:'lslj_tx_rules_v1',expectedVersion:getAcknowledgedSharedStateVersion(localStorage,'lslj_tx_rules_v1'),surfaceError:true})
+    return stageDirectFinanceReview({summary:`Approve ${selected.length} categorization ${selected.length===1?"rule":"rules"}`,operations:suggestionOperations(selected,todayKey),storageKey:'lslj_tx_rules_v1',expectedVersion:getAcknowledgedSharedStateVersion(localStorage,'lslj_tx_rules_v1'),surfaceError:true})
   }
   const reviewTransactionRuleRemoval = rule => stageDirectFinanceReview({
     summary:`Remove categorization rule ${rule.name || rule.id}`,
@@ -3180,7 +3184,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             <button type="button" onClick={()=>openScheduledTransactions()} aria-pressed={!showActuals}>Scheduled transactions</button>
             <span>{financeAccountScopeLabel} · {financeRange.from} through {financeRange.to}</span>
           </div>
-          {!readOnly&&<RuleSuggestions planned={data.transactions} transactions={plaidActuals||[]} rules={txRules} overrides={txOverrides} establishedCategories={establishedCategories} accounts={data.accounts} directory={vendorDirectory} onReview={reviewRuleSuggestions} onClose={()=>{}} onReviewTransaction={openActualTxModal}/>}
+          {!readOnly&&<RuleSuggestions planned={data.transactions} transactions={plaidActuals||[]} rules={txRules} overrides={txOverrides} establishedCategories={establishedCategories} accounts={data.accounts} directory={vendorDirectory} onRevise={reviseRuleSuggestion} onReview={reviewRuleSuggestions} onClose={()=>{}} onReviewTransaction={openActualTxModal}/>}
           <TransactionListControls categories={[...filteredActuals.map(t=>t.category),...fd.transactions.map(t=>t.cat)]} options={transactionListOptions} onChange={options=>{setTransactionListOptions(options);setVendorOrder(options.sortBy==='vendor'?options.sortDirection:'')}}/>
 
           {/* ── Monthly totals summary ── */}
@@ -3410,6 +3414,8 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       )}
       {!readOnly && showTransactionRules && (
         <TransactionRuleModal
+          key={transactionRuleInitial?.suggestion?.id || "rules"}
+          onRevise={reviseRuleSuggestion}
           accounts={data.accounts}
           transactions={plaidActuals || []}
           rules={txRules}
@@ -3420,7 +3426,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
           onReviewTransaction={openActualTxModal}
           today={todayKey}
           initial={transactionRuleInitial}
-          onReviewCreate={reviewTransactionRule}
+          onReviewCreate={transactionRuleInitial?.suggestion ? draft => reviewRuleSuggestions([{...transactionRuleInitial.suggestion,...draft,reason:describeRuleCriteria(draft.criteria,data.accounts)}]) : reviewTransactionRule}
           onReviewDelete={reviewTransactionRuleRemoval}
           onClose={() => { setShowTransactionRules(false); setTransactionRuleInitial(null) }}
         />

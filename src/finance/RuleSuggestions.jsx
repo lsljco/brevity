@@ -4,7 +4,7 @@ import {describeRuleCriteria} from './ruleCriteria.js'
 import VendorPicker from './VendorPicker.jsx'
 import './AccountingWorkspace.css'
 
-export default function RuleSuggestions({planned,transactions,rules,accounts,overrides,establishedCategories,directory,onReview,onClose,onReviewTransaction}){
+export default function RuleSuggestions({planned,transactions,rules,accounts,overrides,establishedCategories,directory,onReview,onRevise,onClose,onReviewTransaction}){
  const report=useMemo(()=>buildRuleSuggestions({planned,transactions,rules,accounts,overrides,establishedCategories,directory}),[planned,transactions,rules,accounts,overrides,establishedCategories,directory])
  const [denied,setDenied]=useState(()=>{try{return new Set(JSON.parse(localStorage.getItem('lslj_rule_suggestion_denials_v1')||'[]'))}catch{return new Set()}}),[page,setPage]=useState(0),[selected,setSelected]=useState(new Set()),[categoryOverrides,setCategoryOverrides]=useState({}),[vendorOverrides,setVendorOverrides]=useState({}),[vendorNames,setVendorNames]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const denialKey=row=>JSON.stringify([row.id,row.evidence])
@@ -39,7 +39,7 @@ export default function RuleSuggestions({planned,transactions,rules,accounts,ove
    {row.transactions.some(tx=>tx.pending)&&<p>Pending purchases will be categorized when posted.</p>}
    <details><summary>{row.transactions.length} matching transactions</summary>{row.transactions.map((tx,i)=><p key={tx.id||i}>{tx.date} · {tx.originalStatement||tx.original_description||tx.name} · ${Math.abs(Number(tx.amount)).toFixed(2)}<br/>Current category: {tx.category||tx.cat||'Uncategorized'} → {row.category}</p>)}</details>
    <div style={{display:'flex',gap:10,marginTop:12}}><button type="button" disabled={busy||!row.category.trim()} onClick={()=>approve([row])}>Review changes</button><button type="button" disabled={busy} onClick={()=>deny([row])}>Dismiss</button></div>
-  </details><button type="button" disabled={busy||!row.category.trim()} onClick={()=>approve([row])}>Accept match</button></article>)}
+  </details><div style={{display:"grid",gap:6}}>{onRevise&&<button type="button" disabled={busy} onClick={()=>onRevise(row)}>Revise rule</button>}<button type="button" disabled={busy||!row.category.trim()} onClick={()=>approve([row])}>Accept match</button></div></article>)}
   <div className="bulk-selection"><button disabled={page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page+1} of {Math.max(1,Math.ceil(rows.length/20))}</span><button disabled={(page+1)*20>=rows.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>
   {report.unresolved.length>0&&<details><summary>Uncategorized · Needs review ({report.unresolved.length})</summary>{report.unresolved.map(({transaction:tx,reason,category},i)=><p key={tx.id||i}><strong>{category} · Needs review</strong><br/>{tx.date} · {tx.originalStatement||tx.name} · ${Math.abs(Number(tx.amount)).toFixed(2)}<br/>{reason}{onReviewTransaction&&<><br/><button type="button" onClick={()=>onReviewTransaction(tx)}>Review transaction</button></>}</p>)}</details>}
   {denied.size>0&&<button type="button" disabled={busy} onClick={()=>{localStorage.removeItem('lslj_rule_suggestion_denials_v1');setDenied(new Set())}}>Restore denied suggestions</button>}
