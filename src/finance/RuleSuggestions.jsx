@@ -1,3 +1,4 @@
+import SearchableInput from './SearchableInput.jsx'
 import {useMemo,useState} from 'react'
 import {buildRuleSuggestions} from './ruleSuggestions.js'
 import {describeRuleCriteria} from './ruleCriteria.js'
@@ -20,7 +21,6 @@ export default function RuleSuggestions({planned,transactions,rules,accounts,ove
  }
  const approve=async selected=>{setBusy(true);setError('');try{if(selected.length>500)throw Error('Review up to 500 rules at a time.');if(selected.some(row=>!row.category.trim()))throw Error('Choose a category for each rule.');if(await onReview(selected)!==false)onClose()}catch(e){setError(e.message)}finally{setBusy(false)}}
  return <section className="rule-suggestions" aria-label="Suggested categorization changes" style={{marginTop:20,padding:16,border:'1px solid var(--gold)',borderRadius:12}}>
-  <datalist id="suggested-household-categories">{categoryOptions.map(category=><option key={category} value={category}/>)}</datalist>
   <h3>Suggested category and vendor matches</h3>
   <details><summary>How suggestions work</summary><p>Rules apply to matching past and future posted transactions. You review changes before applying them.</p></details>
   <p>{rows.length} proposals · {report.unresolved.length} transactions need a closer look. Historical coverage is limited to bank history imported into Brevity.</p>
@@ -30,7 +30,7 @@ export default function RuleSuggestions({planned,transactions,rules,accounts,ove
   </div>
 
   {rows.slice(page*20,page*20+20).map(row=><article key={row.id} style={{padding:'16px 0',borderTop:'1px solid var(--glass-border)'}}>
-   <input type="checkbox" aria-label={`Select ${row.title}`} checked={selected.has(row.id)} onChange={e=>setSelected(old=>{const next=new Set(old);e.target.checked?next.add(row.id):next.delete(row.id);return next})}/><details><summary><strong>{row.ruleId?'Update existing rule':'Create rule'}: {row.title}</strong> · {row.category} · {row.vendorId?directory?.vendors?.find(v=>v.id===row.vendorId)?.name:row.vendorName} · {row.transactions.length} transactions</summary><label>Category<input list="suggested-household-categories" value={row.category} onChange={e=>setCategoryOverrides(old=>({...old,[row.id]:e.target.value}))}/></label>
+   <input type="checkbox" aria-label={`Select ${row.title}`} checked={selected.has(row.id)} onChange={e=>setSelected(old=>{const next=new Set(old);e.target.checked?next.add(row.id):next.delete(row.id);return next})}/><details><summary><strong>{row.ruleId?'Update existing rule':'Create rule'}: {row.title}</strong> · {row.category} · {row.vendorId?directory?.vendors?.find(v=>v.id===row.vendorId)?.name:row.vendorName} · {row.transactions.length} transactions</summary><label>Category<SearchableInput ariaLabel="Category" options={categoryOptions} placeholder="Type or select a category" value={row.category} onChange={e=>setCategoryOverrides(old=>({...old,[row.id]:e.target.value}))}/></label>
    <p>{row.reason}<br/>Category: <strong>{row.category}</strong><br/>{describeRuleCriteria(row.criteria,accounts)}</p>
    <span className="field-label">Vendor / payer (optional)</span>
    <VendorPicker label={`Vendor for ${row.title}`} options={!row.vendorId&&row.vendorName?[{id:draftVendorId,name:row.vendorName},...savedVendors]:savedVendors}
