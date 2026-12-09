@@ -20,6 +20,8 @@ export const DEFAULT_TRANSACTION_CATEGORIES = [
   'Other',
 ]
 
+const categoryOrder = new Intl.Collator("en", { sensitivity:"base", numeric:true })
+
 export function mergeCategoryOptions(...groups) {
   const options = []
   const seen = new Set()
@@ -34,7 +36,7 @@ export function mergeCategoryOptions(...groups) {
     options.push(category)
   })
 
-  return options
+  return options.sort(categoryOrder.compare)
 }
 
 export function transactionCategories(transaction = {}) {

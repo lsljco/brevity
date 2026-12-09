@@ -13,7 +13,7 @@ function memoryStorage(values = {}) {
 test('keeps freehand categories and removes blank or case-insensitive duplicates', () => {
   assert.deepEqual(
     mergeCategoryOptions(['Housing', '  Tithes  '], ['tithes', '', null, 'Pet Care']),
-    ['Housing', 'Tithes', 'Pet Care'],
+    ['Housing', 'Pet Care', 'Tithes'],
   )
 })
 
@@ -37,5 +37,10 @@ test('persists custom categories and restores categories already used by transac
 
   assert.equal(saveStoredCategoryOptions(storage, ['Pet Care', ' pet care ']), true)
   assert.equal(storage.getItem(CUSTOM_CATEGORY_STORAGE_KEY), JSON.stringify(['Pet Care']))
-  assert.deepEqual(loadStoredCategoryOptions(storage), ['Pet Care', 'Construction Materials', 'Tithes'])
+  assert.deepEqual(loadStoredCategoryOptions(storage), ['Construction Materials', 'Pet Care', 'Tithes'])
+})
+
+test('lists mixed-case accounting and custom categories alphabetically', () => {
+  assert.deepEqual(mergeCategoryOptions(['Pharmacy','ENTERTAINMENT','auto insurance'], ['Dental','Health Insurance']),
+    ['auto insurance','Dental','ENTERTAINMENT','Health Insurance','Pharmacy'])
 })
