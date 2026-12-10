@@ -1,3 +1,4 @@
+import {importDueGuide,listTeachingGuides} from '../lib/teaching-guide-import.mjs'
 import {withLambda} from '@netlify/aws-lambda-compat'
 import '../lib/native-runtime.mjs'
 import { getStore } from '../lib/scoped-store.mjs'
@@ -151,12 +152,16 @@ const handler = async event => {
         if(!bytes)return json(404,{error:'That sermon document was not found.'})
         const ext=params.format
         const entries=await dataStore.get(indexKey,{type:'json'}).catch(()=>[])
-        const entry=(Array.isArray(entries)?entries:[]).find(item=>item.id===params.id)
+        const entry=/^teaching-guide-\d{4}-\d{2}-\d{2}$/.test(params.id)?await dataStore.get(`${HOUSEHOLD_ID}/sermons/teaching-guides/${params.id}`,{type:'json'}):(Array.isArray(entries)?entries:[]).find(item=>item.id===params.id)
         const filename=clean(entry?.fileNames?.[ext]||`${params.id}.${ext}`).replace(/["\r\n]/g,'')
         return {statusCode:200,isBase64Encoded:true,headers:{'content-type':ext==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','content-disposition':`attachment; filename="${filename}"`,'cache-control':'private, no-store'},body:Buffer.from(bytes).toString('base64')}
       }
       const entries=await dataStore.get(indexKey,{type:'json'}).catch(()=>[])
-      return json(200,{documents:Array.isArray(entries)?entries:[]})
+      return json(200,{documents:[...await listTeachingGuides(dataStore),...(Array.isArray(entries)?entries:[])]})
+    }
+    if(event.httpMethod==='POST'&&event.queryStringParameters?.action==='import-teaching-guide'){
+      if(session.role!=='admin')return json(403,{error:'Administrator access required.'})
+      try{return json(200,await importDueGuide())}catch(error){console.error('[teaching-guide-import]',error);return json(502,{error:'Could not read the teaching guide from the connected OneDrive folder.'})}
     }
     if(event.httpMethod==='POST')return json(423,{error:'Direct sermon replacement and external publishing are disabled. Generate local artifacts from the exact reviewed active sermon instead.'})
     return json(405,{error:'Method not allowed.'})
