@@ -11,3 +11,28 @@ export async function publishSermonTargetDocuments({docx,pdf,baseName,pdfOnly=fa
 export async function publishDevotionTarget({pdf,baseName}){const{token,account}=await access(),folder=await resolveFolder(token,SERMON_TARGETS.devotions),file=await upload({token,folder,bytes:pdf,name:`${baseName} - Seven-Day Devotions.pdf`});return{state:'published',account,publishedAt:new Date().toISOString(),file,folder}}
 export async function publishVisualTargets({assets=[],baseName}){const{token,account}=await access(),folder=await resolveFolder(token,SERMON_TARGETS.images),files=[];for(const asset of assets)files.push(await upload({token,folder,bytes:asset.buffer,name:`${baseName} - ${String(asset.index).padStart(2,'0')} - ${asset.title}.png`}));return{state:'published',account,publishedAt:new Date().toISOString(),files,folder}}
 export async function publishSlideTarget({pptx,fileName}){const{token,account}=await access(),folder=await resolveFolder(token,SERMON_TARGETS.slides),file=await upload({token,folder,bytes:pptx,name:fileName});return{state:'published',account,publishedAt:new Date().toISOString(),file,folder}}
+
+const guideFolder='LSLJ Desktop/Church Triumphant/Sermon Materials/Editable Sermon Notes'
+export async function readTeachingGuide(serviceDate){
+  const {token}=await access()
+  const graph='https://graph.microsoft.com/v1.0',headers={authorization:'Bearer '+token}
+  let next=graph+'/me/drive/root:/'+guideFolder.split('/').map(encodeURIComponent).join('/')+':/children?$select=id,name,size,file,parentReference&$top=200'
+  const matches=[],[year,month,day]=serviceDate.split('-')
+  while(next){
+    if(new URL(next).origin!=='https://graph.microsoft.com')throw Error('Invalid OneDrive page.')
+    const response=await fetch(next,{headers})
+    if(!response.ok)throw Error('OneDrive teaching-guide folder returned '+response.status+'.')
+    const page=await response.json()
+    matches.push(...page.value.filter(item=>item.file&&item.name.startsWith(month+'.'+day+'.'+year)&&/sermon[ _-]+teaching[ _-]+guide\.docx$/i.test(item.name)))
+    next=page['@odata.nextLink']
+  }
+  if(!matches.length)return null
+  if(matches.length!==1)throw Error('Multiple teaching guides match '+serviceDate+'.')
+  const file=matches[0]
+  if(!file.size||file.size>4500000)throw Error('Invalid teaching guide file size.')
+  const response=await fetch(graph+'/drives/'+encodeURIComponent(file.parentReference.driveId)+'/items/'+encodeURIComponent(file.id)+'/content',{headers})
+  if(!response.ok)throw Error('OneDrive document download returned '+response.status+'.')
+  const bytes=Buffer.from(await response.arrayBuffer())
+  if(bytes.length!==file.size||bytes.readUInt32LE(0)!==0x04034b50)throw Error('Incomplete Word document from OneDrive.')
+  return {name:file.name,bytes}
+}
