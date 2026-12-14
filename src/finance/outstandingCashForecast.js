@@ -1,4 +1,5 @@
 import {expenseSourceMatches,incomeSourceMatches,withinCashMatchTolerance} from './cashSourceIdentity.js'
+import { isTransferTransaction } from './reportingData.js'
 import {applyBudgetAllowances} from './budgetAllowances.js'
 import { buildProjection, today0, toISO, parseISODate, addDays } from './projection.js'
 import { buildUniquePlaidAccountMap } from './calendarSemantics.js'
@@ -6,6 +7,16 @@ import { normalizeMerchantName } from './financialTruth.js'
 import { approvedReconciliationMatches } from './autoReconciliation.js'
 
 const cents = value => Math.round(Number(value || 0) * 100)
+const categoryLabel = value => String(value || '').toLowerCase().replace(/['’]/g, '').replace(/[_\s]+/g, ' ').trim()
+
+// A bank memo can identify only the insurer while the accounting category
+// identifies the policy. Require a specific title and the full scheduled debit.
+function matchesExpenseTitle(plan, actual) {
+  if (plan.type !== 'expense' || isTransferTransaction(actual) || isTransferTransaction(plan)) return false
+  const title = categoryLabel(plan.name)
+  return title.includes(' ') && title === categoryLabel(actual.category || actual.cat)
+}
+
 const dayNumber = date => Date.parse(`${date}T12:00:00Z`) / 86400000
 const genericIncomeWords = new Set(['income','payroll','severance','salary','deposit','transfer','payment','credit','debit','funds','direct','bank','checking','savings','account','pending','telephone','online','monthly','weekly','family','household','larry','lorenzo','terica','nyla','javin','isaiah'])
 // Generic household labels can lack an employer name. Only a same-day
@@ -71,6 +82,7 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
     if (!exactDate && candidate.leg.amount !== cents(actual.amount) && !payrollIdentity) return false
     if (candidate.plan.vendorId && actual.vendorId) return candidate.plan.vendorId === actual.vendorId
     if (exactDate && Math.abs(candidate.leg.amount-cents(actual.amount)) <= 1 && genericPayrollMatch(candidate.plan, actual)) return true
+    if (exactDate && candidate.leg.amount === cents(actual.amount) && matchesExpenseTitle(candidate.plan, actual)) return true
     const name = normalizeMerchantName(candidate.plan)
     const expenseIdentity=expenseSourceMatches(candidate.plan,actual)&&withinCashMatchTolerance(candidate.plan,actual)
     return Boolean(name && (name === normalizeMerchantName(actual) || expenseIdentity || payrollIdentity || (exactDate&&incomeSourceMatches(candidate.plan,actual,{allowContributor:false}))))
