@@ -325,3 +325,24 @@ test('generic payroll penny tolerance stays same-day, unique and bounded',()=>{
  assert.equal(forecast([plan,{...plan,id:'duplicate'}],[credit]).get(today).remainingDelta,16975.7)
  assert.equal(forecast([plan],[credit,{...credit,id:'duplicate'}]).get(today).remainingDelta,8487.85)
 })
+
+test('a unique insurance category covers the scheduled expense through pending and posted states', () => {
+  const plan = { ...hoa, name:"Homeowner's Insurance", cat:'Housing', amount:3219.68 }
+  const card = { ...hoa, id:'card', name:'Capital One', amount:200 }
+  const hold = { ...actual, name:'Memo Debit TRAVELERS PER INSUR', category:'Homeowner’s Insurance', amount:3219.68, pending:true }
+  const other = { ...actual, id:'other', name:'Amazon', amount:9.99, pending:true }
+  const cash = { ...account, plaidCurrentBalance:3862.60 }
+  const pending = forecast([plan,card], [hold,other], [cash]).get(today)
+  assert.equal(pending.remainingDelta, -200)
+  assert.equal(pending.bal, 432.93)
+  assert.equal(pending.realization.find(row => row.id === plan.id).statuses[0].status, 'pending')
+  const posted = { ...hold, id:'posted', pending:false, pendingTransactionId:hold.id }
+  const cleared = forecast([plan,card], [hold,posted,other], [{ ...cash, plaidCurrentBalance:642.92 }]).get(today)
+  assert.equal(cleared.bal, 432.93)
+  assert.equal(cleared.realization.find(row => row.id === plan.id).statuses[0].status, 'posted')
+  for (const change of [{ category:'Auto Insurance' }, { amount:3219.69 }, { date:date(-1) }, { accountId:'elsewhere' }, { name:'Transfer to savings' }]) {
+    assert.equal(forecast([plan], [{ ...hold,...change }]).get(today).remainingDelta, -3219.68)
+  }
+  assert.equal(forecast([plan], [hold,{ ...hold,id:'duplicate' }]).get(today).remainingDelta, -3219.68)
+  assert.equal(forecast([plan,{ ...plan,id:'duplicate' }], [hold]).get(today).remainingDelta, -6439.36)
+})
