@@ -26,8 +26,8 @@ export function mergeCategoryOptions(...groups) {
   const options = []
   const seen = new Set()
 
+  const catalog=storedCategoryCatalog()
   groups.flat(Infinity).forEach(value => {
-    const catalog=storedCategoryCatalog()
     const category = typeof value === 'string' ? resolveCategory(value.trim(),catalog) : ''
     if(catalog.some(row=>row.name===category&&row.enabled===false))return
     const key = category.toLocaleLowerCase()
@@ -79,4 +79,16 @@ export function saveStoredCategoryOptions(storage, categories) {
   } catch {
     return false
   }
+}
+
+export function accountingCategoryOptions({ catalog = [], scheduled = [], actuals = [], rules = [], overrides = {}, budget = {} }) {
+  const names = new Set([...DEFAULT_TRANSACTION_CATEGORIES, 'Food', ...catalog.map(row => row.name)])
+  for (const row of [...scheduled, ...actuals, ...Object.values(overrides), ...rules]) {
+    names.add(row.category || row.cat)
+    for (const split of row.splits || []) names.add(split.category || split.cat)
+    names.add(row.actions?.updateCategory?.value)
+  }
+  for (const limit of Object.values(budget.categoryLimits || {})) names.add(limit.category)
+  const inactive = new Set(catalog.filter(row => row.enabled === false).map(row => row.name))
+  return mergeCategoryOptions([...names].map(name => resolveCategory(name, catalog)).filter(name => !inactive.has(name)))
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { categoriesFromTransactions, CUSTOM_CATEGORY_STORAGE_KEY, loadStoredCategoryOptions, mergeCategoryOptions, saveStoredCategoryOptions, transactionCategories } from './categoryData.js'
+import { accountingCategoryOptions, categoriesFromTransactions, CUSTOM_CATEGORY_STORAGE_KEY, loadStoredCategoryOptions, mergeCategoryOptions, saveStoredCategoryOptions, transactionCategories } from './categoryData.js'
 
 function memoryStorage(values = {}) {
   const records = new Map(Object.entries(values))
@@ -43,4 +43,17 @@ test('persists custom categories and restores categories already used by transac
 test('lists mixed-case accounting and custom categories alphabetically', () => {
   assert.deepEqual(mergeCategoryOptions(['Pharmacy','ENTERTAINMENT','auto insurance'], ['Dental','Health Insurance']),
     ['auto insurance','Dental','ENTERTAINMENT','Health Insurance','Pharmacy'])
+})
+
+test('scheduled editors include active member income from the full chart and resolve old names', () => {
+  const choices = accountingCategoryOptions({
+    catalog: [{name:'Member A Income', aliases:['Previous Income']}, {name:'Inactive Income',enabled:false}],
+    scheduled:[{cat:'Previous Income'}],
+    actuals:[{category:'Member B Income', splits:[{category:'Member C Income'}]}],
+    rules:[{actions:{updateCategory:{value:'Member D Income'}}}],
+    overrides:{id:{category:'Member E Income'}},
+    budget:{categoryLimits:{id:{category:'Member F Income'}}},
+  })
+  assert.deepEqual(choices.filter(name => name.endsWith(' Income')), ['Member A Income','Member B Income','Member C Income','Member D Income','Member E Income','Member F Income'])
+  assert.ok(choices.includes('Income'))
 })

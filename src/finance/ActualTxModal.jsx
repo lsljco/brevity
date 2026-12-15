@@ -308,7 +308,7 @@ function CategoryToast({ category, merchant, originalStatement, onCreateRule, on
 const DebtWorkspace = lazy(()=>import('./DebtWorkspace.jsx'))
 
 // ── Main ActualTxModal ────────────────────────────────────────────────────────
-export default function ActualTxModal({ tx, accounts, allTxNames, historyTransactions = [], historyScopeLabel = '', onOpenHistoryTransaction, goals = [], debts = [], onSave, onCreateRule, onMakeRecurring, onApplyDebtPayment, onCreateDebt, onClose }) {
+export default function ActualTxModal({ accountingCategories = [], tx, accounts, allTxNames, historyTransactions = [], historyScopeLabel = '', onOpenHistoryTransaction, goals = [], debts = [], onSave, onCreateRule, onMakeRecurring, onApplyDebtPayment, onCreateDebt, onClose }) {
   const [form, setForm] = useState({
     name:              tx.name || '',
     amount:            String(Math.abs(tx.amount || 0)),
@@ -335,7 +335,7 @@ export default function ActualTxModal({ tx, accounts, allTxNames, historyTransac
   const [debtBusy, setDebtBusy] = useState(false)
   const [debtError, setDebtError] = useState('')
   const committedCategoryRef = useRef(form.category)
-  const categoryOptions = mergeCategoryOptions(DEFAULT_TRANSACTION_CATEGORIES, storedCategories, transactionCategories(tx))
+  const categoryOptions = mergeCategoryOptions(DEFAULT_TRANSACTION_CATEGORIES, accountingCategories, storedCategories, transactionCategories(tx))
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 

@@ -1,4 +1,5 @@
-import {mergeCategoryOptions,DEFAULT_TRANSACTION_CATEGORIES} from './categoryData.js'
+import SearchableInput from './SearchableInput.jsx'
+import {accountingCategoryOptions,mergeCategoryOptions,DEFAULT_TRANSACTION_CATEGORIES} from './categoryData.js'
 import {labelTransactionCategory,labelRuleCategories} from './categoryCatalog.js'
 const AccountingWorkspace=lazy(()=>import('./AccountingWorkspace.jsx'))
 const BulkTransactionEditor=lazy(()=>import('./BulkTransactionEditor.jsx'))
@@ -117,7 +118,7 @@ const FREQ_OPTS = [
   { v: 'yearly',      l: 'Yearly' },
 ]
 
-const CATS = ['Income','Housing','Utilities','Food','Transport','Insurance','Entertainment','Healthcare','Education','Savings','Travel','Other']
+
 const PROJECTS = [
   { id: 'p1', name: 'Kitchen Renovation',  status: 'In Progress', spent: 24680, budget: 36000,
     img: 'https://images.unsplash.com/photo-1615873968403-89e068629265?w=500&h=300&fit=crop&q=90' },
@@ -1076,7 +1077,7 @@ function MetricCard({ label, value, sub, subGood }) {
   )
 }
 
-function TxForm({ tx, accounts, onSave, onCancel }) {
+function TxForm({ categoryOptions, tx, accounts, onSave, onCancel }) {
   const blank = { name: '', amount: '', type: 'expense', freq: 'monthly', start: getHouseholdDateKey(), end: '', cat: 'Housing', acct: accounts[0]?.id || '', transferTo: '' }
   const [form, setForm] = useState(tx ? { ...tx } : blank)
   // Keep the version from the moment this editor opened. If household data
@@ -1091,8 +1092,6 @@ function TxForm({ tx, accounts, onSave, onCancel }) {
   })
   const [preparing, setPreparing] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
-  // Custom category support: if existing cat isn't in CATS list, treat as custom
-  const [customCatMode, setCustomCatMode] = useState(() => !!(tx?.cat && !CATS.includes(tx.cat)))
 
   const save = async () => {
     if (!form.name || !form.amount) { alert('Name and amount are required.'); return }
@@ -1128,7 +1127,13 @@ function TxForm({ tx, accounts, onSave, onCancel }) {
         <div className="finance-form-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
             <label className="field-label">Type</label>
-            <select value={form.type} onChange={e => set('type', e.target.value)} style={{ width: '100%' }}>
+            <select value={form.type} onChange={event => {
+              const type = event.target.value
+              setForm(previous => {
+                const useDefault = !tx?.id && ['Housing', 'Income'].includes(previous.cat)
+                return { ...previous, type, cat: useDefault ? (type === 'income' ? 'Income' : 'Housing') : previous.cat }
+              })
+            }} style={{ width: '100%' }}>
               <option value="income">Income</option>
               <option value="expense">Expense</option>
               <option value="transfer">Planned transfer (forecast only)</option>
@@ -1174,36 +1179,11 @@ function TxForm({ tx, accounts, onSave, onCancel }) {
           {form.type !== 'transfer' && (
             <div>
               <label className="field-label">Category</label>
-              {customCatMode ? (
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    value={form.cat}
-                    onChange={e => set('cat', e.target.value)}
-                    placeholder="Type a category name…"
-                    autoFocus
-                    style={{ flex: 1 }}
-                  />
-                  <button
-                    type="button"
-                    aria-label="Use saved category list"
-                    onClick={() => { setCustomCatMode(false); set('cat', 'Housing') }}
-                    style={{ padding: '6px 10px', cursor: 'pointer', borderRadius: 8, border: '1px solid rgba(0,0,0,0.12)', background: 'white', fontSize: 12, whiteSpace: 'nowrap' }}
-                    title="Back to list">
-                    ✕
-                  </button>
-                </div>
-              ) : (
-                <select
-                  value={form.cat}
-                  onChange={e => {
-                    if (e.target.value === '__custom__') { setCustomCatMode(true); set('cat', '') }
-                    else set('cat', e.target.value)
-                  }}
-                  style={{ width: '100%' }}>
-                  {CATS.map(c => <option key={c} value={c}>{c}</option>)}
-                  <option value="__custom__">Custom…</option>
-                </select>
-              )}
+              <SearchableInput ariaLabel="Category" placeholder="Type or select a category…"
+                value={form.cat ?? form.category ?? ''}
+                options={categoryOptions}
+                onChange={event => set('cat', event.target.value)}
+                style={{ width: '100%' }} />
             </div>
           )}
           <div>
@@ -1553,6 +1533,10 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const unmappedActuals = actualAccountScope.unmapped
 
   const reviewedCategoryOverrides=useMemo(()=>{const sources=new Map(retainedActuals.map(t=>[t.id,t]));return Object.fromEntries(Object.entries(txOverrides).map(([id,o])=>[id,{...sources.get(id),...o}]))},[retainedActuals,txOverrides])
+  const categoryOptions = useMemo(() => accountingCategoryOptions({
+    catalog: data.categoryCatalog, scheduled: data.transactions, actuals: retainedActuals,
+    rules: txRules, overrides: txOverrides, budget: dailyBudget,
+  }), [data.categoryCatalog, data.transactions, retainedActuals, txRules, txOverrides, dailyBudget])
   const establishedCategories=useMemo(()=>mergeCategoryOptions(DEFAULT_TRANSACTION_CATEGORIES,[...(data.categoryCatalog||[]).map(row=>row.name),...data.transactions.map(tx=>tx.cat||tx.category),...Object.values(dailyBudget.categoryLimits||{}).map(row=>row.category)].filter(Boolean)),[data.transactions,data.categoryCatalog,dailyBudget])
   const categoryReviewIds=useMemo(()=>{
     const report=buildRuleSuggestions({planned:data.transactions,transactions:retainedActuals,rules:txRules,overrides:txOverrides,establishedCategories,accounts:data.accounts,directory:vendorDirectory})
@@ -2532,7 +2516,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   return (
     <div className={`finance-root fade-in${view === 'dashboard' ? '' : ' finance-scroll'}`}>
       <LuxuryStyles />
-      {!formView && ['accounts','transactions','accounting'].includes(view) && <Suspense fallback={<p>Loading account review…</p>}><AccountLinkReview allAccounts={view==='transactions'} accounts={data.accounts} actuals={groupReviewActuals} categories={establishedCategories} onOpenTransaction={openActualTxModal} onReviewBulk={reviewBulkTransactions} onCreateRule={openRuleFromTransaction} sources={plaidAccountCandidates} scheduled={data.transactions} onLoadSources={loadAccountReviewSources} onReviewMatches={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} readOnly={readOnly} onReview={reviewAccountLink} onOpenAccounts={view==='accounts'?undefined:()=>setView('accounts')}/></Suspense>}
+      {!formView && ['accounts','transactions','accounting'].includes(view) && <Suspense fallback={<p>Loading account review…</p>}><AccountLinkReview allAccounts={view==='transactions'} accounts={data.accounts} actuals={groupReviewActuals} categories={categoryOptions} onOpenTransaction={openActualTxModal} onReviewBulk={reviewBulkTransactions} onCreateRule={openRuleFromTransaction} sources={plaidAccountCandidates} scheduled={data.transactions} onLoadSources={loadAccountReviewSources} onReviewMatches={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} readOnly={readOnly} onReview={reviewAccountLink} onOpenAccounts={view==='accounts'?undefined:()=>setView('accounts')}/></Suspense>}
       {view==='accounting'&&<AccountingWorkspace onEditBankTransaction={openActualTxModal} transactionEditorOpen={Boolean(selActualTx)||showTransactionRules} data={data} actuals={retainedActuals} rules={txRules} budget={dailyBudget} overrides={txOverrides} readOnly={readOnly} onRules={()=>{setTransactionRuleInitial(null);setShowTransactionRules(true)}} onReviewCategory={draft=>stageDirectFinanceReview({summary:draft.replaceCategory?`Delete ${draft.originalName} and move its transactions to ${draft.name}`:`${draft.id?'Update':'Add'} category: ${draft.name}`,storageKey:LS_KEY,operation:{type:'finance.category.save',targetId:draft.id,description:draft.replaceCategory?`Reassign ${draft.originalName} to ${draft.name} and remove the old category from choices.`:'Update this household category and retain linked history.',payload:{...(draft.replaceCategory?{replaceCategory:true}:{}),name:draft.name,description:draft.description,enabled:draft.enabled,...(draft.originalName?{category:draft.originalName}:{})}},surfaceError:true})} reconcile={<AutoReconciliationReport scheduled={data.transactions} actuals={plaidActuals||[]} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage}/>} recurring={<RecurringFinance vendorOrder={vendorOrder} scheduled={fd.transactions} actuals={filteredActuals} accounts={fd.accounts} accountMap={plaidIdToLocal} onReviewDiscovery={reviewDiscoveredRecurring} readOnly={readOnly} range={financeRange} onOpenScheduled={openScheduledTransactions}/>}/>}
       {!isForm&&['dashboard','accounts','transactions'].includes(view)&&<div style={{padding:'0 24px'}}><FinanceExport buildReport={()=>({title:`${view} ${financeRange.from} to ${financeRange.to}`,notes:[financeAccountScopeLabel,actualsFreshnessMessage,balanceDataMessage,transactionFilter?.label||'','Bank amounts: positive = outflow; negative = inflow. Scheduled amounts use the Direction column.'],sections:view==='transactions'?[transactionSection(showActuals?transactionViewActuals:scheduledViewTransactions,fd.accounts,{scheduled:!showActuals})]:[recordsSection('Account balances',fd.accounts,['name','type','balance','plaidCurrentBalance','plaidAvailableBalance']),transactionSection(timeframeActuals,fd.accounts),recordsSection('Cash forecast',[...proj].filter(([date])=>date>=financeRange.from&&date<=financeRange.to).map(([date,p])=>({date,endingBalance:p.bal,netChange:p.delta}))) ]})}/></div>}
 
@@ -3063,7 +3047,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
                   <p style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{insightEditTx.name}</p>
                   <button aria-label="Close transaction editor" onClick={() => setInsightEditTx(null)} style={{ background: 'transparent', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--muted)', cursor: 'pointer', fontSize: 14, padding: '4px 10px', borderRadius: 8 }}>&#x2715;</button>
                 </div>
-                <TxForm tx={insightEditTx} accounts={data.accounts}
+                <TxForm categoryOptions={categoryOptions} tx={insightEditTx} accounts={data.accounts}
                   onSave={async tx => { if (await calendarSaveTx(tx)) setInsightEditTx(null) }}
                   onCancel={() => setInsightEditTx(null)} />
                 <button
@@ -3123,7 +3107,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       {/* ══════════ CALENDAR ══════════ */}
       {view === 'calendar' && (
         <div className="finance-inner finance-forecast-page">
-          <CalendarView accountFilter={AccountFilterBar} scopeLabel={financeAccountScopeLabel}
+          <CalendarView categoryOptions={categoryOptions} accountFilter={AccountFilterBar} scopeLabel={financeAccountScopeLabel}
             reconciliationReport={<AutoReconciliationReport scheduled={data.transactions} actuals={plaidActuals || []} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage} />} vendorOrder={vendorOrder} proj={cashForecastProjection} calYear={calYear} calMonth={calMonth}
             readOnly={readOnly} scheduled={data.transactions} onReviewManualMatch={reviewManualReconciliation}
             setCalYear={setCalYear} setCalMonth={setCalMonth}
@@ -3217,7 +3201,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {showActuals ? <BulkTransactionEditor rows={transactionViewActuals} categories={establishedCategories} readOnly={readOnly} onOpen={openActualTxModal} onReview={reviewBulkTransactions}/> : (
+            {showActuals ? <BulkTransactionEditor rows={transactionViewActuals} categories={categoryOptions} readOnly={readOnly} onOpen={openActualTxModal} onReview={reviewBulkTransactions}/> : (
               scheduledViewTransactions.map(tx => {
                   const freqLabel = tx.budgetLine ? `Budgeted for ${transactionFilter?.budgetPeriodLabel}` : FREQ_OPTS.find(f => f.v === tx.freq)?.l || tx.freq
                   return (
@@ -3369,7 +3353,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
 
       {view === 'vendors' && <Suspense fallback={<p>Loading vendors…</p>}><VendorWorkspace vendorOrder={vendorOrder} initialVendorId={vendorFocus} financeVersion={(()=>{try{return captureFinanceReviewVersion()}catch{return undefined}})()} currentMember={currentMember} readOnly={readOnly} planned={data.transactions} actuals={(plaidActuals||[]).map(tx=>({...applyTransactionRules(tx,txRules,data.accounts),...(txOverrides[tx.id]||{})}))}/></Suspense>}
       {/* ══════════ FORMS ══════════ */}
-      {!readOnly && view === 'tx-form'   && <div className="finance-inner"><TxForm   tx={editTx}   accounts={data.accounts} onSave={updateTx}   onCancel={() => setView('transactions')} /></div>}
+      {!readOnly && view === 'tx-form'   && <div className="finance-inner"><TxForm categoryOptions={categoryOptions}   tx={editTx}   accounts={data.accounts} onSave={updateTx}   onCancel={() => setView('transactions')} /></div>}
 
       {storageError && createPortal(
         <div className="finance-storage-error" role="alert" style={{ position: 'fixed', top: 18, left: '50%', transform: 'translateX(-50%)', zIndex: 1200,
@@ -3385,7 +3369,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
 
       {/* ══════════ ACTUAL TRANSACTION EDIT MODAL ══════════ */}
       {!readOnly && selActualTx && (
-        <Suspense fallback={null}><ActualTxModal key={selActualTx.id}
+        <Suspense fallback={null}><ActualTxModal accountingCategories={categoryOptions} key={selActualTx.id}
           onOpenHistoryTransaction={setSelActualTx}
           tx={selActualTx}
           historyTransactions={filteredActuals}
@@ -4046,7 +4030,7 @@ function plaidCatToLocal(plaidCats = []) {
 }
 
 // ── Calendar View ────────────────────────────────────────────────────────────────
-function CalendarView({ scheduled=[], onReviewManualMatch, accountFilter, scopeLabel, reconciliationReport, vendorOrder='', proj, calYear, calMonth, setCalYear, setCalMonth, selDay, setSelDay, accounts, viewAcctIds, onSave, onApplyScopedChange, onMove, onDelete, showActuals, toggleActuals, actualsLoading, actualsError, actualsFreshnessMessage, actualsFreshnessStatus, balanceDataMessage, balanceDataStatus, actualsByDate, plaidActuals, historicalBals = {}, ledgerSources = [], recordedClosingBals = {}, closingRecords = {}, projectedClosingRecords = {}, onReviewClosingBalance, excludedAccountCount = 0, unmappedTransactionCount = 0, balanceSource = 'stored account balances', balanceVerifiedLive = false, todayPlanUnresolved = false, onActualTxClick, readOnly = false }) {
+function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, accountFilter, scopeLabel, reconciliationReport, vendorOrder='', proj, calYear, calMonth, setCalYear, setCalMonth, selDay, setSelDay, accounts, viewAcctIds, onSave, onApplyScopedChange, onMove, onDelete, showActuals, toggleActuals, actualsLoading, actualsError, actualsFreshnessMessage, actualsFreshnessStatus, balanceDataMessage, balanceDataStatus, actualsByDate, plaidActuals, historicalBals = {}, ledgerSources = [], recordedClosingBals = {}, closingRecords = {}, projectedClosingRecords = {}, onReviewClosingBalance, excludedAccountCount = 0, unmappedTransactionCount = 0, balanceSource = 'stored account balances', balanceVerifiedLive = false, todayPlanUnresolved = false, onActualTxClick, readOnly = false }) {
   const reconciliationRef=useRef(null)
   const forecastRef=useRef(null)
   const [manualMatch,setManualMatch]=useState(null)
@@ -4198,7 +4182,7 @@ function CalendarView({ scheduled=[], onReviewManualMatch, accountFilter, scopeL
               <p id="calendar-move-date-help" style={{ margin:'6px 0 0', fontSize:11, color:'var(--muted)' }}>{!moveDate || moveDate === (selTx._occurrenceDate || selTx.start) ? 'Choose a different bank posting date to review this move.' : 'The selected date will be reviewed before any change is applied.'}</p>
               <p style={{ margin:'6px 0 0', fontSize:11, color:'var(--muted)' }}>Only this occurrence moves. A unique same-account bank match clears after the move is applied; pending charges and differences stay in review.</p>
             </div>}
-            <TxForm tx={selTx} accounts={accounts} onSave={handleSave} onCancel={() => setSelTx(null)} />
+            <TxForm categoryOptions={categoryOptions} tx={selTx} accounts={accounts} onSave={handleSave} onCancel={() => setSelTx(null)} />
             {!selTx._fromActual && (
               <button onClick={() => handleDelete(selTx)}
                 style={{ marginTop: 12, padding: '8px 18px', borderRadius: 8, border: 'none',
