@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dashboardMonthOutlook} from './dashboardMonthOutlook.js'
+import {dashboardMonthOutlook,outlookSeries} from './dashboardMonthOutlook.js'
 const accounts=[{id:'a',type:'checking',plaidType:'depository',plaidSubtype:'checking',name:'Cash',balance:1000,plaidAccountId:'bank',plaidCurrentBalance:1000}]
 const plans=[{id:'salary',name:'Employer payroll',type:'income',amount:2000,acct:'a',freq:'once',start:'2026-11-20'},{id:'bill',name:'Utility',type:'expense',amount:300,acct:'a',freq:'once',start:'2026-11-22'}]
 const row=(id,date,amount,name,pending=false)=>({id,date,amount,name,pending,accountId:'bank'})
@@ -27,4 +27,30 @@ test('canonical projection is preserved and absent endpoints stay unavailable',(
  assert.equal(dashboardMonthOutlook({...args,projection:new Map([['2026-11-30',{bal:1234}]])}).endBalance,1234)
  assert.equal(dashboardMonthOutlook({...args,projection:new Map()}).endBalance,null)
  assert.equal(dashboardMonthOutlook({...args,accounts:[]}).endBalance,null)
+})
+
+test('overdue plans remain reviewable without duplicating posted expenses in totals, details or chart', () => {
+  const bill = (id, name, start, amount) => ({ ...plans[1], id, name, start, amount })
+  const scheduled = [
+    bill('home', "Homeowner's Insurance", '2026-12-14', 3219.68),
+    bill('gym', 'Lifetime Fitness - LSLJ', '2026-12-01', 349),
+    bill('old', 'Unconfirmed utility', '2026-12-07', 282),
+    bill('next', 'Auto insurance', '2026-12-20', 381.17),
+    { ...plans[0], start:'2026-12-02' },
+  ]
+  const actuals = [
+    row('insurance', '2026-12-14', 3219.68, 'Travelers Insurance'),
+    row('fitness', '2026-12-01', 349, 'LifeCafe at Life Time'),
+    row('hold', '2026-12-16', 10, 'Shop', true),
+  ]
+  const today = '2026-12-16'
+  const m = dashboardMonthOutlook({accounts,scheduled,actuals,month:'2026-12',today})
+  assert.equal(m.actual.expense, 3568.68)
+  assert.equal(m.remaining.expense, 391.17)
+  assert.equal(m.outlook.expense, 3959.85)
+  assert.equal(m.outlook.income, 0)
+  assert.equal(m.original.expense, 4231.85)
+  assert.equal(m.expected.length, 2)
+  assert.ok(m.overdue.some(item => item.name === 'Unconfirmed utility'))
+  assert.equal(outlookSeries(m,today).at(-1).outlook, m.outlook.net)
 })
