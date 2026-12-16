@@ -11,7 +11,18 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
  const remaining={income:0,expense:0},original={income:0,expense:0},expected=[],overdue=[]
  for(const [date,p] of forecast){if(date<from||date>end)continue;for(const t of p.txns||[])if(t.type==='income'||t.type==='expense')original[t.type==='income'?'income':'expense']+=Number(t.amount||0)
  if(end<today)continue
- for(const r of p.realization||[]){if(!r.delta)continue;const row={date,name:r.name,delta:r.delta,status:date<today?'Overdue · unconfirmed':'Expected'};expected.push(row);if(date<today)overdue.push(row);remaining[r.delta>0?'income':'expense']+=Math.abs(r.delta)}}
+ for (const r of p.realization || []) {
+   if (!r.delta) continue
+   const row = { date, name:r.name, delta:r.delta }
+   // A missed date alone cannot establish another debit or credit.
+   if (date < today) {
+     overdue.push({ ...row, status:'Overdue · unconfirmed' })
+     continue
+   }
+   expected.push({ ...row, status:'Expected' })
+   remaining[r.delta > 0 ? 'income' : 'expense'] += Math.abs(r.delta)
+ }
+ }
  if(end>=today)for(const t of pending){remaining[Number(t.amount)<0?'income':'expense']+=Math.abs(Number(t.amount));expected.push({date:t.date,name:t.name||t.merchant_name,delta:-Number(t.amount),status:'Pending'})}
  for(const totals of [remaining,original]){totals.income=round(totals.income);totals.expense=round(totals.expense);totals.net=round(totals.income-totals.expense)}
  const outlook={income:round(actual.income+remaining.income),expense:round(actual.expense+remaining.expense),net:round(actual.net+remaining.net)}
@@ -25,6 +36,6 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
 }
 export function outlookSeries(model,today){
  const points=[],start=new Date(model.from+'T12:00:00Z'),finish=new Date(model.end+'T12:00:00Z');let actual=0,expected=0
- for(let d=start;d<=finish;d.setUTCDate(d.getUTCDate()+1)){const date=d.toISOString().slice(0,10);actual+=model.posted.filter(t=>t.date===date).reduce((n,t)=>n-Number(t.amount),0);expected+=model.expected.filter(t=>(t.date<today?today:t.date)===date).reduce((n,t)=>n+t.delta,0);points.push({date,actual:round(actual),outlook:round(actual+expected)})}
+ for(let d=start;d<=finish;d.setUTCDate(d.getUTCDate()+1)){const date=d.toISOString().slice(0,10);actual+=model.posted.filter(t=>t.date===date).reduce((n,t)=>n-Number(t.amount),0);expected+=model.expected.filter(t=>t.date===date).reduce((n,t)=>n+t.delta,0);points.push({date,actual:round(actual),outlook:round(actual+expected)})}
  return points
 }
