@@ -85,7 +85,7 @@ async function apiFetch(path, { timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch(`${API}${path}`, { credentials: 'include', headers: { 'content-type': 'application/json' }, signal: controller.signal })
+    const response = await fetch(`${API}${path}`, { cache:'no-store', credentials: 'include', headers: { 'content-type': 'application/json' }, signal: controller.signal })
     const body = await response.json().catch(() => ({}))
     if (!response.ok) throw financeResponseError(body, response.status)
     return body
@@ -232,6 +232,8 @@ export function deriveTransactionFreshness(prior = {}, update = {}) {
   const checkedAt = update.checkedAt || new Date().toISOString()
   return {
     ...prior,
+    sourceWarning:'',
+    sourceUpdatedAt:'',
     ...update,
     status,
     checkedAt,
@@ -283,6 +285,23 @@ function cachedPlaidTransactions(storage) {
   }
 }
 
+// Read the institution's last completed transaction pull independently of
+// Brevity's import time. The status route never requests a paid update.
+export async function checkTransactionSource(fetcher = apiFetch, now = Date.now()) {
+  const unknown = {sourceUpdatedAt:'', sourceWarning:'Plaid could not verify the last bank transaction update. Available history may be delayed.'}
+  try {
+    const since = new Date(now - TRANSACTION_FRESHNESS_MAX_AGE_MS).toISOString()
+    const {refresh} = await fetcher('/plaid-transactions?refresh_status=1&since=' + encodeURIComponent(since), {timeoutMs:8000})
+    const rows = refresh?.statuses || []
+    if (!rows.length || rows.length !== refresh.accepted || refresh.errors?.length) return unknown
+    const times = rows.map(row => Date.parse(row.lastSuccessfulUpdate || ''))
+    if (times.some(time => !Number.isFinite(time) || time > now + 60000)) return unknown
+    const oldest = Math.min(...times)
+    return {sourceUpdatedAt:new Date(oldest).toISOString(), sourceWarning:now - oldest > TRANSACTION_FRESHNESS_MAX_AGE_MS
+      ? 'Bank transaction data is over 24 hours old. Syncing available activity does not force a bank update.' : ''}
+  } catch { return unknown }
+}
+
 export async function fetchLatestPlaidTransactions({
   requestBankUpdate = false,
   recoverHistory = false,
@@ -307,7 +326,9 @@ export async function fetchLatestPlaidTransactions({
       }
     }
   }
+  const sourceCheck = fetcher === apiFetch ? checkTransactionSource(fetcher) : null
   const initial = await fetcher(recoverHistory ? '/plaid-transactions?history=1' : '/plaid-transactions', { timeoutMs:TRANSACTION_SYNC_REQUEST_TIMEOUT_MS })
+  if (sourceCheck && initial.connected !== false) Object.assign(initial, await sourceCheck)
   const requested = Boolean(refreshResponse?.refresh?.requested)
   const accepted = Number(refreshResponse?.refresh?.accepted || 0)
   if (!requested || accepted === 0) return refreshResponse?.refresh
@@ -630,6 +651,9 @@ export async function refreshFinanceData(storage = window.localStorage, {
       balanceDataStatus = 'disconnected'
     } else if (payload.balanceMode === 'cached') {
       balanceDataStatus = accountErrors.length ? 'partial' : 'cached'
+      if (cachedProof && Date.now() - payload.sourceUpdatedAt > BALANCE_FRESHNESS_MAX_AGE_MS) {
+        errors.push('Plaid’s available balances are over 24 hours old. See Finance → Accounts for the bank update time.')
+      }
       accountErrors.forEach(item => addBalanceError(`${item.institution || 'Bank'}: ${item.message || 'connection check was not confirmed'}`))
       balanceErrors.push(cachedProof ? 'Included Plaid balance snapshot checked. Its bank-update time is distinct from this sync; this was not a live bank check.' : 'Plaid did not supply a verifiable update time. Stored balances were retained.')
     } else if (!liveBalanceProof) {
@@ -713,6 +737,10 @@ export async function refreshFinanceData(storage = window.localStorage, {
     const refreshErrors = payload.refresh?.errors || []
     actuals = mergePlaidTransactionResponse(previousActuals, payload)
     transactionDataStatus = payload.connected === false ? 'stale' : syncErrors.length || refreshErrors.length || payload.refresh?.stillProcessing ? 'partial' : 'fresh'
+    if (payload.sourceWarning && !payload.refresh?.stillProcessing) {
+      if (transactionDataStatus === 'fresh') transactionDataStatus = payload.sourceUpdatedAt ? 'stale' : 'partial'
+      errors.push(payload.sourceWarning)
+    }
     syncErrors.forEach(item => errors.push(financeInstitutionFailure(item)))
     refreshErrors.forEach(item => errors.push(financeInstitutionFailure(item)))
   } else {
@@ -774,6 +802,8 @@ export async function refreshFinanceData(storage = window.localStorage, {
     : transactionResult.status === 'fulfilled'
       ? {
           status:transactionDataStatus,
+          sourceUpdatedAt:transactionPayload?.sourceUpdatedAt || '',
+          sourceWarning:transactionPayload?.sourceWarning || '',
           checkedAt:transactionPayload?.syncedAt || new Date().toISOString(),
           successfulInstitutions:transactionPayload?.successfulInstitutions || [],
           snapshotFingerprint:transactionSnapshotFingerprint(actuals),
