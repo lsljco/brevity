@@ -74,3 +74,15 @@ test('historical posted expenses retain schedule matches and deposits alone are 
  assert.equal(m.expected.length,0)
  assert.equal(m.outlook.net,-260)
 })
+
+test('unique past service charges use the posted row only and keep other policies separate',()=>{
+ const scheduled=[{...plans[1],start:'2026-11-10',name:"Homeowner's Insurance"},{...plans[1],id:'auto',name:'Auto Insurance',amount:120},{...plans[1],id:'gym',start:'2026-11-10',name:'Lifetime Fitness',amount:85}]
+ const paid=row('p','2026-11-10',300,'Travelers Insurance')
+ const m=model([paid,row('gym','2026-11-10',85,'LifeCafe at Life Time')],scheduled)
+ assert.deepEqual(m.posted.map(t=>t.budgeted),[true,true])
+ assert.equal(m.overdue.length,0)
+ assert.equal(m.outlook.expense,505)
+ for(const rows of [[paid,{...paid,id:'second'}],[{...paid,name:'Travelers Auto Insurance'}],[{...paid,name:'Unrelated'}]]){
+   assert.ok(model(rows,scheduled).posted.every(t=>!t.budgeted))
+ }
+})

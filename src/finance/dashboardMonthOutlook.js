@@ -2,6 +2,21 @@ import {buildOutstandingCashForecast} from './outstandingCashForecast.js'
 import {isTransferTransaction} from './reportingData.js'
 import {buildUniquePlaidAccountMap} from './calendarSemantics.js'
 const round=n=>Math.round(n*100)/100
+// A bank may describe the provider while the schedule describes the service.
+// Only annotate a unique posted debit and an unresolved past expense. Never
+// rewrite bank data or use this fallback to reduce future cash commitments.
+function sameService(plan, transaction) {
+ const title = String(plan.name || '').toLowerCase().replace(/['’]/g,'')
+ const merchant = String(transaction.name || transaction.merchant_name || '').toLowerCase().replace(/['’]/g,'')
+ if (/\binsurance\b/.test(title) && /\binsurance\b/.test(merchant)) {
+   const policy = /\b(auto|car|homeowners?|home|umbrella|life|health|dental|renters?)\b/
+   const kind = text => text.match(policy)?.[0].replace(/^homeowners?$/, 'home').replace(/^car$/, 'auto')
+   if (kind(merchant)) return kind(merchant) === kind(title)
+   return kind(title) === 'home' && /^travelers insurance$/.test(merchant)
+ }
+ return /\blife\s*time fitness\b/.test(title) && /\blife\s*time\b/.test(merchant)
+}
+
 export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month,today,projection}){
  const from=month+'-01',end=new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).toISOString().slice(0,10),cutoff=end<today?end:today,links=buildUniquePlaidAccountMap(accounts),days=(a,b)=>Math.ceil((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000)
  const scoped=[...new Map(actuals.filter(t=>t.id&&links[t.accountId]&&!t._deleted&&Number.isFinite(Number(t.amount))&&t.date<=today).map(t=>[t.id,t])).values()],superseded=new Set(scoped.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean)),bank=scoped.filter(t=>!superseded.has(t.id)&&!isTransferTransaction(t)),posted=bank.filter(t=>!t.pending&&t.date>=from&&t.date<=cutoff),pending=bank.filter(t=>t.pending&&t.date>=from&&t.date<=end),plans=scheduled.filter(t=>!isTransferTransaction(t))
@@ -15,13 +30,29 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
      }
    }
  }
+ const serviceMatches = new Set()
+ for (const [date,point] of forecast) {
+   if (date < from || date >= today || date > end) continue
+   const expenses = (point.realization || []).filter(r => r.delta < 0)
+   for (const r of expenses) {
+     const plan = point.txns.find(t => t.id === r.id)
+     if (!plan || plan.type !== 'expense' || plan.reconciliation || Math.round(plan.amount * 100) !== Math.round(-r.delta * 100)) continue
+     const sameDebit = t => links[t.accountId] === plan.acct && t.date === date && Math.round(t.amount * 100) === Math.round(-r.delta * 100)
+     const matches = bank.filter(sameDebit)
+     if (matches.length !== 1 || matches[0].pending || budgetedIds.has(matches[0].id)) continue
+     if (point.txns.filter(t => t.type === 'expense' && t.acct === plan.acct && Math.round(t.amount * 100) === Math.round(-r.delta * 100)).length !== 1) continue
+     if (!sameService(plan,matches[0])) continue
+     budgetedIds.add(matches[0].id)
+     serviceMatches.add(r)
+   }
+ }
  const sum=(rows,positive)=>round(rows.filter(t=>positive?Number(t.amount)<0:Number(t.amount)>=0).reduce((n,t)=>n+Math.abs(Number(t.amount)),0))
  const actual={income:sum(posted,true),expense:sum(posted,false)};actual.net=round(actual.income-actual.expense)
  const remaining={income:0,expense:0},original={income:0,expense:0},expected=[],overdue=[]
  for(const [date,p] of forecast){if(date<from||date>end)continue;for(const t of p.txns||[])if(t.type==='income'||t.type==='expense')original[t.type==='income'?'income':'expense']+=Number(t.amount||0)
  if(end<today)continue
  for (const r of p.realization || []) {
-   if (!r.delta) continue
+   if (!r.delta || serviceMatches.has(r)) continue
    const row = { date, name:r.name, delta:r.delta }
    // A missed date alone cannot establish another debit or credit.
    if (date < today) {
