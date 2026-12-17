@@ -1,3 +1,4 @@
+import AnnualBudget from './AnnualBudget.jsx'
 import SortableFinancialTable from './SortableFinancialTable.jsx'
 import MeetingBudgetActual from './MeetingBudgetActual.jsx'
 import {getHouseholdDateKey} from './financeTime.js'
@@ -27,7 +28,7 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
   const [period, setPeriod] = useState('monthly') // monthly | annual
   const [expanded, setExpanded] = useState({ Income: true })
   const [editCell, setEditCell] = useState(null) // { cat, item, month }
-  const [mode, setMode] = useState('monthly-view') // 'monthly-view' | 'plan'
+  const [mode, setMode] = useState(initialMonth?'monthly-view':'year') // 'monthly-view' | 'plan'
   const initialBudgetDate = /^\d{4}-\d{2}$/.test(String(initialMonth || ''))
     ? new Date(Number(initialMonth.slice(0, 4)), Number(initialMonth.slice(5, 7)) - 1, 1)
     : getHouseholdCalendarDate()
@@ -118,6 +119,7 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
     ...consolidated(cat).map(row=>({group:cat,category:row.name,direction:cat==='Income'?'Income':'Expense',budget:row.budget,actual:row.actual,variance:row.budget-row.actual})),
     ...(actualAllocation.unallocatedByCategory[cat]?[{group:cat,category:'Unallocated bank activity',direction:cat==='Income'?'Income':'Expense',budget:0,actual:actualAllocation.unallocatedByCategory[cat],variance:-actualAllocation.unallocatedByCategory[cat]}]:[])
   ])
+  if(mode==='year')return <AnnualBudget year={selYear} onYear={setSelYear} accounts={data.accounts} scheduled={data.transactions} actuals={plaidActuals} budget={budget} legacyYear={legacyYear} legacyAccountId={legacyAccountId} onPlan={()=>setMode('plan')} onActual={month=>{if(Number.isInteger(month))setSelMonth(month);setMode('monthly-view')}}/>
   if (mode === 'monthly-view') {
     const expenseCats = Object.entries(DISPLAY_BUDGET_CATS)
     return (
@@ -129,6 +131,7 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
             <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>Reviewed monthly targets, with scheduled income and expenses as defaults. Use Plan Grid to adjust targets.</p>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button className="annual-return" onClick={()=>setMode('year')}>Household Budget</button>
             {/* Month nav */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: '4px 12px' }}>
               <button aria-label="Previous budget month" onClick={() => { const d = new Date(selYear, selMonth - 1); setSelMonth(d.getMonth()); setSelYear(d.getFullYear()) }}
@@ -318,6 +321,7 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
           <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>Review monthly targets by stable record · unreviewed values follow all scheduled occurrences · annual totals update automatically</p>
         </div>
         <div className="finance-budget-plan-actions" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <button className="annual-return" onClick={()=>setMode('year')}>Household Budget</button>
           <button onClick={() => setMode('monthly-view')}
             style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(197,164,109,0.3)', background: 'rgba(197,164,109,0.08)', color: 'var(--gold)', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'var(--font)' }}>
             ← Monthly View
