@@ -5,7 +5,16 @@ const round=n=>Math.round(n*100)/100
 export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month,today,projection}){
  const from=month+'-01',end=new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).toISOString().slice(0,10),cutoff=end<today?end:today,links=buildUniquePlaidAccountMap(accounts),days=(a,b)=>Math.ceil((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000)
  const scoped=[...new Map(actuals.filter(t=>t.id&&links[t.accountId]&&!t._deleted&&Number.isFinite(Number(t.amount))&&t.date<=today).map(t=>[t.id,t])).values()],superseded=new Set(scoped.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean)),bank=scoped.filter(t=>!superseded.has(t.id)&&!isTransferTransaction(t)),posted=bank.filter(t=>!t.pending&&t.date>=from&&t.date<=cutoff),pending=bank.filter(t=>t.pending&&t.date>=from&&t.date<=end),plans=scheduled.filter(t=>!isTransferTransaction(t))
- const forecast=buildOutstandingCashForecast(accounts,plans,scoped,{today,days:Math.max(1,days(end,today)),pastDays:Math.max(14,days(today,from)+7),reconcile:true})
+ const forecast=buildOutstandingCashForecast(accounts,plans,scoped,{today,days:Math.max(1,days(end,today)+7),pastDays:Math.max(14,days(today,from)+7),reconcile:true})
+ // Read matches before filtering by occurrence date. A paycheck can arrive in the prior month.
+ const budgetedIds = new Set()
+ for (const point of forecast.values()) {
+   for (const occurrence of point.realization || []) {
+     for (const leg of occurrence.statuses) {
+       if (leg.actualId) budgetedIds.add(leg.actualId)
+     }
+   }
+ }
  const sum=(rows,positive)=>round(rows.filter(t=>positive?Number(t.amount)<0:Number(t.amount)>=0).reduce((n,t)=>n+Math.abs(Number(t.amount)),0))
  const actual={income:sum(posted,true),expense:sum(posted,false)};actual.net=round(actual.income-actual.expense)
  const remaining={income:0,expense:0},original={income:0,expense:0},expected=[],overdue=[]
@@ -19,11 +28,11 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
      overdue.push({ ...row, status:'Overdue · unconfirmed' })
      continue
    }
-   expected.push({ ...row, status:'Expected' })
+   expected.push({ ...row, status:'Expected', budgeted:true })
    remaining[r.delta > 0 ? 'income' : 'expense'] += Math.abs(r.delta)
  }
  }
- if(end>=today)for(const t of pending){remaining[Number(t.amount)<0?'income':'expense']+=Math.abs(Number(t.amount));expected.push({date:t.date,name:t.name||t.merchant_name,delta:-Number(t.amount),status:'Pending'})}
+ if(end>=today)for(const t of pending){remaining[Number(t.amount)<0?'income':'expense']+=Math.abs(Number(t.amount));expected.push({date:t.date,name:t.name||t.merchant_name,delta:-Number(t.amount),status:'Pending',budgeted:budgetedIds.has(t.id)})}
  for(const totals of [remaining,original]){totals.income=round(totals.income);totals.expense=round(totals.expense);totals.net=round(totals.income-totals.expense)}
  const outlook={income:round(actual.income+remaining.income),expense:round(actual.expense+remaining.expense),net:round(actual.net+remaining.net)}
  const current=accounts.reduce((n,a)=>n+Number(a.plaidAvailableBalance??a.plaidCurrentBalance??a.balance??0),0)
@@ -32,7 +41,7 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
  const endBalance=month===today.slice(0,7)&&accounts.length&&Number.isFinite(projectedEnd)?projectedEnd:null
  const overdueNet=round(overdue.reduce((sum,row)=>sum+row.delta,0))
  const endBalanceProvisional=Number.isFinite(endBalance)&&overdue.length>0
- return {from,end,cutoff,actual,remaining,original,outlook,posted,expected,overdue,overdueNet,current:round(current),endBalance,endBalanceProvisional}
+ return {from,end,cutoff,actual,remaining,original,outlook,posted:posted.map(t=>({...t,budgeted:budgetedIds.has(t.id)})),expected,overdue,overdueNet,current:round(current),endBalance,endBalanceProvisional}
 }
 export function outlookSeries(model,today){
  const points=[],start=new Date(model.from+'T12:00:00Z'),finish=new Date(model.end+'T12:00:00Z');let actual=0,expected=0
