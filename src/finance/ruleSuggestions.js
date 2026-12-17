@@ -1,6 +1,7 @@
 import {merchantContext,merchantSuggestion} from './merchantSuggestions.js'
 import {transactionMatchesRule} from './transactionRules.js'
-import {criteriaForSavedRule} from './ruleCriteria.js'
+import {storedCategoryCatalog} from './categoryCatalog.js'
+import {criteriaForSavedRule,describeRuleCriteria} from './ruleCriteria.js'
 import {isTransferTransaction} from './reportingData.js'
 import {vendorForExpense} from './vendorModel.js'
 const norm=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
@@ -19,18 +20,42 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
  const plans=planned.filter(p=>['income','expense'].includes(p.type)&&category(p)&&!p.deleted&&!p._deleted)
  const knownCategories=new Set([...plans.map(category),...establishedCategories].map(norm).filter(v=>v&&v!=='uncategorized'))
  const suggestions=new Map(),unresolved=[]
+ // Read the catalog once per report, not once per transaction/rule pair.
+ const catalog=storedCategoryCatalog()
+ const historicalRules=rules.map(rule=>({rule,matcher:{...rule,applyToExisting:true}}))
+ const merchantKey=tx=>JSON.stringify([String(tx.merchant_name||tx.name||'').trim().toLowerCase(),direction(tx)])
+ const protectedMerchants=new Map()
+ const protect=(tx,rule)=>{
+  if(!rule.actions?.updateCategory?.on||!rule.actions.updateCategory.value)return
+  const key=merchantKey(tx)
+  if(!protectedMerchants.has(key))protectedMerchants.set(key,new Set())
+  protectedMerchants.get(key).add(rule)
+ }
+ // Protect explicit merchant scopes even if no in-scope charge was imported.
+ for(const rule of rules){
+  let criteria
+  try{criteria=criteriaForSavedRule(rule)}catch{continue}
+  const directions=criteria.filter(c=>c.field==='direction').map(c=>c.value)
+  for(const c of criteria.filter(c=>c.field==='merchantName'&&c.operator==='exactly')){
+   for(const amount of [1,-1]){
+    const tx={merchant_name:c.value,amount}
+    if(!directions.length||criteria.some(c=>c.join==='or')||directions.includes(direction(tx)))protect(tx,rule)
+   }
+  }
+ }
  const context=merchantContext([...plans.map(category),...establishedCategories],vendors,transactions,overrides)
  for(const tx of transactions.filter(t=>Number.isFinite(Number(t.amount))&&Number(t.amount)!==0)){
   const insight=merchantSuggestion(tx,context)
   if(tx.pending&&!insight)continue
   if(overrides[tx.id]?._deleted||overrides[tx.id]?.category&&overrides[tx.id].category!=='Uncategorized')continue
-  const matching=rules.filter(r=>transactionMatchesRule(tx.pending?{...tx,pending:false}:tx,{...r,applyToExisting:true},accounts))
+  const postedTx=tx.pending?{...tx,pending:false}:tx
+  const matching=historicalRules.filter(({matcher})=>transactionMatchesRule(postedTx,matcher,accounts,catalog))
   // Preserve explicit existing rule precedence. Never create a competing rule.
   if(matching.length){
    if(tx.pending)continue
-   const rule=matching.at(-1)
+   const {rule}=matching.at(-1)
    const hasPast=rule.applyToExisting||!rule.createdDate
-   if(hasPast&&rule.actions?.assignVendor?.on&&rule.actions.assignVendor.value)continue
+   if(hasPast&&rule.actions?.updateCategory?.on&&rule.actions.updateCategory.value)continue
    let criteria;try{criteria=criteriaForSavedRule(rule)}catch{unresolved.push({transaction:tx,reason:'Existing rule needs manual review.'});continue}
    const value=rule.actions?.updateCategory?.value
    if(!value){unresolved.push({transaction:tx,reason:'Existing rule has no category assignment.'});continue}
@@ -70,6 +95,22 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
   const id=fingerprint([criteria,accountId,category(plan),vendor?.id||''])
   if(!suggestions.has(id))suggestions.set(id,{id,criteria,category:category(plan),vendorId:vendor?.id||'',...(!isTransferTransaction(tx)&&vendorCandidates.length<2&&String(tx.merchant_name||'').trim()&&!/^(paypal|apple cash|transfer|ach|debit card|pending|payment)( |$)/.test(norm(tx.merchant_name))?{vendorName:insight?.vendorName||String(tx.merchant_name).trim()}:{}),accountId,title:`${plan.name} categorization`,reason:bankCategoryFallback?'The bank category matches a category in your chart of accounts.':`Matches projected ${plan.type}: ${plan.name}.`,transactions:[],evidence:fingerprint(plan)})
   suggestions.get(id).transactions.push(tx)
+ }
+ // A new merchant-wide rule could override an account, amount or statement
+ // restriction. Keep the exceptions visible without offering bulk approval.
+ for(const [id,row] of suggestions){
+  if(row.ruleId||!row.criteria.some(c=>c.field==='merchantName'))continue
+  const protectedRules=protectedMerchants.get(merchantKey(row.transactions[0]))
+  if(!protectedRules)continue
+  const details=[...protectedRules].map(rule=>{
+   let scope
+   try{scope=describeRuleCriteria(criteriaForSavedRule(rule),accounts)}catch{scope='Check saved criteria'}
+   const account=rule.conditions?.accounts
+   if(account?.on)scope+=' · '+(accounts.find(a=>String(a.id)===String(account.value))?.name||'Specific bank account')
+   return (rule.name||rule.actions.updateCategory.value)+' ('+scope+')'
+  }).join(', ')
+  for(const transaction of row.transactions)unresolved.push({transaction,reason:'Outside the scope of a saved rule. To change coverage, edit the rule under Categorization rules. '+details})
+  suggestions.delete(id)
  }
  return {suggestions:[...suggestions.values()],unresolved:unresolved.map(row=>({...row,category:knownCategories.has(norm(row.transaction.category||row.transaction.cat))?(row.transaction.category||row.transaction.cat):'Uncategorized'})),postedCount:posted.length}
 }
