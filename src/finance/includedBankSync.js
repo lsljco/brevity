@@ -4,11 +4,21 @@ export function startIncludedBankSync(refresh, {
   now = () => Date.now(), interval = setInterval, clear = clearInterval,
 } = {}) {
   let lastAttempt = now(), busy = false, stopped = false
-  const check = async () => {
-    if (stopped || busy || !online() || documentTarget.visibilityState === 'hidden' || now() - lastAttempt < 5 * 60_000) return
+  let wasHidden = documentTarget.visibilityState === 'hidden'
+  const check = async event => {
+    // A real return or reconnection should not wait out the periodic throttle.
+    const resumed = event?.type === 'online' || (wasHidden && documentTarget.visibilityState === 'visible')
+    wasHidden = documentTarget.visibilityState === 'hidden'
+    if (stopped || busy || !online() || documentTarget.visibilityState === 'hidden' || (!resumed && now() - lastAttempt < 5 * 60_000)) return
     lastAttempt = now()
     busy = true
-    try { await refresh() } catch { /* Refresh publishes its own source status; retry on a later check. */ }
+    try { await refresh() } catch {
+      // Retry only the included read. Never repeat a paid bank request.
+      await new Promise(resolve => setTimeout(resolve, 3000))
+      if (!stopped && online() && documentTarget.visibilityState !== 'hidden') {
+        try { await refresh() } catch { /* Keep the published source warning. */ }
+      }
+    }
     finally { busy = false }
   }
   const timer = interval(check, 15 * 60_000)
