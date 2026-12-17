@@ -67,8 +67,11 @@ export function applyTransactionRule(transaction, rule, accounts = [], catalog =
 }
 
 export function applyTransactionRules(transaction, rules = [], accounts = [], catalog = storedCategoryCatalog()) {
-  const source = {...transaction}
-  delete source._ruleAppliedCategory
+  let source = transaction
+  if (Object.hasOwn(transaction, '_ruleAppliedCategory')) {
+    source = {...transaction}
+    delete source._ruleAppliedCategory
+  }
   return labelTransactionCategory(rules.reduce((current, rule) => applyTransactionRule(current, rule, accounts,catalog), source),catalog)
 }
 
