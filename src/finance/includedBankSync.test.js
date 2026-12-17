@@ -24,3 +24,20 @@ test('included syncing is throttled, visible, online, single-flight and cleaned 
   finish(); stop(); time+=900000; await tick()
   assert.equal(calls,2); assert.equal(cleared,true)
 })
+
+test('returning to the app or restoring connectivity checks without waiting five minutes',async()=>{
+ const target=new EventTarget(),documentTarget=new EventTarget()
+ documentTarget.visibilityState='visible'
+ let count=0
+ const stop=startIncludedBankSync(async()=>{count++},{target,documentTarget,online:()=>true,interval:()=>1,clear:()=>{}})
+ documentTarget.visibilityState='hidden'
+ documentTarget.dispatchEvent(new Event('visibilitychange'))
+ documentTarget.visibilityState='visible'
+ documentTarget.dispatchEvent(new Event('visibilitychange'))
+ await Promise.resolve()
+ target.dispatchEvent(new Event('focus'))
+ assert.equal(count,1)
+ target.dispatchEvent(new Event('online'))
+ assert.equal(count,2)
+ stop()
+})

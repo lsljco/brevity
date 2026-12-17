@@ -1437,7 +1437,9 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       // polling; a slow completion check must not hide rows already received.
       setPlaidActuals(txns)
       setActualsFreshness(recordTransactionFreshness(localStorage, {
-        status:json.errors?.length || json.refresh?.errors?.length || json.refresh?.stillProcessing ? 'partial' : 'fresh',
+        status:json.errors?.length || json.refresh?.errors?.length || json.refresh?.stillProcessing ? 'partial' : json.sourceWarning ? (json.sourceUpdatedAt ? 'stale' : 'partial') : 'fresh',
+        sourceUpdatedAt:json.sourceUpdatedAt || '',
+        sourceWarning:json.sourceWarning || '',
         checkedAt:json.syncedAt || new Date().toISOString(),
         successfulInstitutions:json.successfulInstitutions || [],
         errors:[...(json.errors || []), ...(json.refresh?.errors || [])].map(financeInstitutionFailure),
@@ -1457,7 +1459,9 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       const refreshErrors = json.refresh?.errors || []
       const allErrors = [...syncErrors, ...refreshErrors]
       const freshness = recordTransactionFreshness(localStorage, {
-        status:allErrors.length || json.refresh?.stillProcessing ? 'partial' : 'fresh',
+        status:allErrors.length || json.refresh?.stillProcessing ? 'partial' : json.sourceWarning ? (json.sourceUpdatedAt ? 'stale' : 'partial') : 'fresh',
+        sourceUpdatedAt:json.sourceUpdatedAt || '',
+        sourceWarning:json.sourceWarning || '',
         checkedAt:json.syncedAt || new Date().toISOString(),
         successfulInstitutions:json.successfulInstitutions || [],
         errors:allErrors.map(financeInstitutionFailure),
@@ -1491,9 +1495,10 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const actualsFreshnessMessage = (() => {
     const checkedAt = actualsFreshness?.checkedAt ? getHouseholdDateTimeLabel(new Date(actualsFreshness.checkedAt)) : ''
     const lastFullSuccess = actualsFreshness?.lastFullSuccessAt ? getHouseholdDateTimeLabel(new Date(actualsFreshness.lastFullSuccessAt)) : ''
+    if (actualsFreshness?.sourceWarning) return [actualsFreshness.sourceWarning, actualsFreshness.sourceUpdatedAt && 'Last bank transaction update ' + getHouseholdDateTimeLabel(new Date(actualsFreshness.sourceUpdatedAt)) + '.', checkedAt && 'Brevity checked ' + checkedAt + '.'].filter(Boolean).join(' ')
     if (actualsFreshness?.status === 'stale') return `Transaction history is stale${checkedAt ? ` as of the ${checkedAt} check` : ''}. Brevity is retaining the last verified snapshot${lastFullSuccess && lastFullSuccess !== checkedAt ? `; the last complete check was ${lastFullSuccess}` : ''}.`
     if (actualsFreshness?.status === 'partial') return `Forecast uses incomplete bank transaction data. The Plaid transaction snapshot is partial${checkedAt ? ` as of ${checkedAt}` : ''}. Successful sources were updated and unconfirmed sources retain their last verified rows${lastFullSuccess ? `; the last complete check was ${lastFullSuccess}` : ''}.`
-    if (actualsFreshness?.status === 'fresh') return `The latest Plaid transaction snapshot loaded without source errors${checkedAt ? ` at ${checkedAt}` : ''}. This is Brevity's check time, not a guarantee that every institution posted new activity at that time.`
+    if (actualsFreshness?.status === 'fresh') return actualsFreshness.sourceUpdatedAt ? 'Last bank transaction update ' + getHouseholdDateTimeLabel(new Date(actualsFreshness.sourceUpdatedAt)) + '. Brevity checked ' + checkedAt + '.' : `The latest Plaid transaction snapshot loaded without source errors${checkedAt ? ` at ${checkedAt}` : ''}. This is Brevity's check time, not a guarantee that every institution posted new activity at that time.`
     return plaidActuals?.length
       ? 'Transaction freshness has not yet been verified on this device; the last cached history remains visible.'
       : 'No verified bank transaction snapshot is available on this device. Scheduled entries remain projections and no historical close is reconstructed.'

@@ -1102,3 +1102,18 @@ test('included balances import with source dates and retain the separate live-ch
  await refreshFinanceData(storage,options)
  assert.equal(imports,1,'older cache is not imported over newer durable bank data')
 })
+
+test('included bank status distinguishes an old institution timestamp from a new import',async()=>{
+ const {checkTransactionSource}=await import('./financeRefresh.js')
+ const now=Date.parse('2026-12-17T13:30:00Z')
+ const recent='2026-12-17T13:15:00Z',old='2026-12-16T10:00:00Z'
+ const check=(...dates)=>checkTransactionSource(async path=>{
+   assert.ok(path.startsWith('/plaid-transactions?refresh_status=1&since='))
+   assert.ok(!path.includes('refresh=1'))
+   return {refresh:{accepted:dates.length,statuses:dates.map(lastSuccessfulUpdate=>({lastSuccessfulUpdate}))}}
+ },now)
+ assert.equal((await check(recent)).sourceWarning,'')
+ assert.match((await check(recent,old)).sourceWarning,/24 hours/)
+ assert.match((await check(null)).sourceWarning,/could not verify/)
+ assert.match((await checkTransactionSource(async()=>{throw Error('timeout')},now)).sourceWarning,/could not verify/)
+})
