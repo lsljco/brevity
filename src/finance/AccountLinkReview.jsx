@@ -38,7 +38,7 @@ export default function AccountLinkReview({allAccounts=false,accounts,actuals,sc
    {allAccounts&&!group.count&&<p>{group.totalCount?'All transactions in this account are categorized.':'No bank transactions loaded for this account.'} {group.totalCount>0&&<button onClick={()=>setIncludeResolved(true)}>Show categorized transactions</button>}</p>}
    <div className="match-group-filters"><label>Find a transaction<input type="search" value={query} onChange={e=>{setQuery(e.target.value)}}/></label><label>Status<select aria-label="Filter transaction status" value={status} onChange={e=>{setStatus(e.target.value)}}><option value="all">All activity</option><option value="posted">Posted</option><option value="pending">Pending</option></select></label></div>
    <p>{rows.length} matching transactions · {group.count-group.pending} posted · {group.pending} pending</p>
-   <BulkTransactionEditor key={group.sourceId} rows={rows} categories={categories} readOnly={readOnly} onOpen={onOpenTransaction} onReview={onReviewBulk} onCreateRule={onCreateRule}/>
+   <BulkTransactionEditor key={group.sourceId} rows={rows} accounts={accounts} scheduled={scheduled} actuals={actuals} categories={categories} readOnly={readOnly} onOpen={onOpenTransaction} onReview={onReviewBulk} onCreateRule={onCreateRule}/>
   </section>}
   {review&&<section aria-label="Exception decisions" className="match-exception-decisions">
    <h3>Suggested changes</h3><p>Accept opens the exact change for approval. Dismiss leaves your records unchanged.</p>
