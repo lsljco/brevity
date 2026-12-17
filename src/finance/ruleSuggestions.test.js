@@ -54,3 +54,28 @@ test('an established monthly budget category is preserved even when the vendor n
  const r=report({planned:[],establishedCategories:['Utilities'],transactions:[{...tx,merchant_name:'Electric utility',name:'Electric utility',category:'Utilities'}]})
  assert.equal(r.suggestions.length,1);assert.equal(r.suggestions[0].category,'Utilities');assert.equal(r.suggestions[0].vendorId,'');assert.equal(r.unresolved.length,0)
 })
+
+test('BP charges outside a saved account scope cannot create a competing global rule',()=>{
+ const bp={...tx,merchant_name:'BP',name:'BP station',category:'TRANSPORTATION'}
+ const rule={id:'bp',name:'BP fuel',applyToExisting:true,criteria:[{field:'merchantName',operator:'exactly',value:'BP'}],conditions:{accounts:{on:true,value:'a1'}},actions:{updateCategory:{on:true,value:'Gas/Fuel'},assignVendor:{on:true,value:'bp'}}}
+ const data={accounts,transactions:[{...bp,id:'reviewed'},...Array.from({length:6},(_,i)=>({...bp,id:String(i),accountId:'other'}))],establishedCategories:['Gas/Fuel'],overrides:{reviewed:{category:'Gas/Fuel'}}}
+ assert.equal(buildRuleSuggestions(data).suggestions[0].transactions.length,6)
+ const result=buildRuleSuggestions({...data,rules:[rule]})
+ assert.equal(result.suggestions.length,0)
+ assert.equal(result.unresolved.length,6)
+ assert.match(result.unresolved[0].reason,/BP fuel/)
+ assert.equal(applyTransactionRules(bp,[rule],accounts).category,'Gas/Fuel')
+ assert.equal(applyTransactionRules({...bp,accountId:'other'},[rule],accounts).category,'TRANSPORTATION')
+ const globalRule={...rule,conditions:{}}
+ const covered=buildRuleSuggestions({...data,rules:[globalRule]})
+ assert.deepEqual(covered.suggestions,[])
+ assert.deepEqual(covered.unresolved,[])
+ const noVendor={...globalRule,actions:{updateCategory:rule.actions.updateCategory}}
+ assert.deepEqual(buildRuleSuggestions({...data,rules:[noVendor]}).suggestions,[])
+})
+test('a policy outside a saved amount criterion stays available for manual review',()=>{
+ const rule={name:'Auto',criteria:[{field:'merchantName',operator:'exactly',value:'Travelers'},{field:'amount',operator:'less',value:100,join:'and'}],actions:{updateCategory:{on:true,value:'Auto Insurance'}}}
+ const result=report({rules:[rule]})
+ assert.deepEqual(result.suggestions,[])
+ assert.match(result.unresolved[0].reason,/Auto/)
+})
