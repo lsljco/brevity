@@ -21,5 +21,6 @@ export function normalTransactionSyncNotice(result) {
   if (!result || result.error || result.connected === false) return `Transaction sync did not complete. ${readableBankMessage(result?.error || 'Last verified history remains available.')}`
   if (result.errors?.length || result.refresh?.errors?.length) return 'Transaction sync is partial. Forecast uses incomplete bank data; unconfirmed sources retain their last verified transactions.'
   if (result.refresh?.stillProcessing) return 'The bank update is still processing. Forecast uses the latest available transaction snapshot.'
+  if (result.sourceWarning) return result.sourceWarning
   return 'Available transactions synced. The last live balance-check time is unchanged.'
 }
