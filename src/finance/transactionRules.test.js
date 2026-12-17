@@ -25,6 +25,7 @@ test('saved transaction rules match Plaid accounts and apply their actions', () 
     ...tx,
     name: 'Neighborhood Market',
     _categoryResolved: true,
+    _ruleAppliedCategory: 'Groceries',
     category: 'Groceries',
     tags: ['food', 'household'],
   })
