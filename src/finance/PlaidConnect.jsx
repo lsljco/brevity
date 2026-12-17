@@ -382,7 +382,7 @@ export default function PlaidConnect({ onAccountsSync, onTransactionsSync, onSyn
           display: 'flex', flexDirection: 'column', gap: 10,
         }}>
           {error && requiresUpdate.length > 0 && <p role="note" style={{fontSize:12,lineHeight:1.5}}>Connection diagnostic: {readableBankMessage(error)}</p>}
-          <p role="note" style={{margin:0,fontSize:13,lineHeight:1.5}}>Request live bank update requests paid balance and transaction updates: estimated $0.22 per connection, with no Brevity waiting period or monthly cutoff for manual refreshes. Bank availability and Plaid rate limits still apply. Subscription fees are separate.</p>
+          <p role="note" style={{margin:0,fontSize:13,lineHeight:1.5}}>Opening Brevity, Refresh all and Sync available transactions use data included with your Plaid subscription. Your bank’s update schedule varies. Only Request live bank update asks for both a live balance (estimated $0.10) and an on-demand transaction refresh (estimated $0.12) per connection. Actual rates depend on your plan.</p>
           <p style={{margin:0,fontSize:13,lineHeight:1.5}}>Automatic background sync imports data Plaid already has when bank updates arrive, with a check every 30 minutes even while Brevity is closed. The app also checks when opened and while visible. These imports do not request a paid live bank update. Bank data updated shows the latest verified source time, not the time you opened this screen.</p>
           <div style={{fontSize:12,color:'#aaa99f',lineHeight:1.7}}>
             <div>Last synced: {lastSyncedAt ? formatTime(lastSyncedAt) : 'Not recorded'}</div>
