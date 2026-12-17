@@ -79,6 +79,7 @@ export const ACTION_TYPES = {
   'transaction.update': 'finance',
   'transaction.rule.create': 'finance',
   'transaction.rule.update': 'finance',
+  'transaction.rule.reorder': 'finance',
   'transaction.rule.delete': 'finance',
   'meeting.action.create': 'planning',
   'meeting.action.update': 'planning',
@@ -163,6 +164,7 @@ const ACTION_PAYLOAD_FIELDS = {
   'transaction.update': ['name', 'category', 'notes', 'tags', 'goal', 'managementCategory'],
   'transaction.rule.create': ['criteria', 'vendorId', 'title', 'matchText', 'matchField', 'matchMode', 'category', 'accountId', 'applyToExisting', 'createdDate'],
   'transaction.rule.update': ['criteria','vendorId','title','category','accountId','applyToExisting','createdDate'],
+  'transaction.rule.reorder': ['priority'],
   'transaction.rule.delete': [],
   'meeting.action.create': ['text', 'owner', 'due', 'status', 'financialEffect', 'meetingDate', 'cadence', 'transactionId'],
   'meeting.action.update': ['text', 'owner', 'due', 'status', 'verifiedResult'],
@@ -237,7 +239,7 @@ const ACTION_ENUMS = {
   'household.schedule.invitation.update': { response:['accepted', 'declined'] },
   'household.maintenance.completion.update': { action:['start', 'submit', 'approve', 'return', 'reopen'] },
 }
-const STRONG_TYPES = new Set(['health.care.create','health.care.update',...GOVERNANCE_TYPES,'apple.sources.update','activity.remove','education.observation.record','improvement.transition','nutrition.meal.remove', 'debt.delete', 'project.delete', 'calendar.delete', 'recurring.delete', 'transaction.rule.delete', 'transaction.rule.update', 'plan.overview.update', 'sermon.activate', 'household.schedule.block.delete', 'household.schedule.routine.delete', 'household.maintenance.chore.delete', 'finance.account.link'])
+const STRONG_TYPES = new Set(['health.care.create','health.care.update',...GOVERNANCE_TYPES,'apple.sources.update','activity.remove','education.observation.record','improvement.transition','nutrition.meal.remove', 'debt.delete', 'project.delete', 'calendar.delete', 'recurring.delete', 'transaction.rule.reorder', 'transaction.rule.delete', 'transaction.rule.update', 'plan.overview.update', 'sermon.activate', 'household.schedule.block.delete', 'household.schedule.routine.delete', 'household.maintenance.chore.delete', 'finance.account.link'])
 const MAX_OPERATIONS = 8
 
 const resourceGroupForOperation = operation => {
@@ -270,7 +272,7 @@ const resourceGroupForOperation = operation => {
   if(operation.type==='finance.category.save')return 'shared:lslj_finance_v9'
   if(operation.type==='transaction.bulk.update')return 'shared:brevity_transaction_overrides_v1'
   if (operation.type === 'transaction.allocate' || operation.type === 'transaction.categorize' || operation.type === 'transaction.update') return 'shared:brevity_transaction_overrides_v1'
-  if (['transaction.rule.create','transaction.rule.update','transaction.rule.delete'].includes(operation.type)) return 'shared:lslj_tx_rules_v1'
+  if (['transaction.rule.create','transaction.rule.update','transaction.rule.delete','transaction.rule.reorder'].includes(operation.type)) return 'shared:lslj_tx_rules_v1'
   if (operation.type === 'budget.update') return 'shared:brevity_budget_monthly_v1'
   if (operation.type === 'forecast.update') return 'shared:brevity_finance_scenarios_v1'
   if (operation.type === 'finance.account.link' || ((operation.type.startsWith('finance.close.') || operation.type.startsWith('finance.forecast-close.')) || ['finance.spending.review','finance.statement.import','finance.reserve.set'].includes(operation.type))) return 'shared:lslj_finance_v9'
@@ -356,6 +358,11 @@ function normalizeActionPayload(type, input) {
   if(type.startsWith('orchestration.'))return normalizeOrchestrationPayload(type,input)
   if (type.startsWith('plan.')) return normalizeDailyPlanActionPayload(type, input)
   const payload = input
+  if(type==='transaction.rule.reorder'){
+    const ids=input.priority
+    if(Object.keys(input).length!==1||!Array.isArray(ids)||ids.length<2||ids.length>5000||ids.some(id=>typeof id!=='string'||!id||cleanId(id)!==id)||new Set(ids).size!==ids.length)throw Error('Choose a valid priority order with each rule listed once.')
+    return {priority:[...ids]}
+  }
   if(type.startsWith('vendor.'))return normalizeVendorPayload(type,payload)
   if(type==='apple.sources.update')return normalizeAppleSources(payload)
   if(type.startsWith('household.maintenance.chore.')&&payload.signoffRequired===false)throw Error('All chores require Larry or Terica’s sign-off.')
