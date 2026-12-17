@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dashboardMonthOutlook,outlookSeries} from './dashboardMonthOutlook.js'
+import {dashboardMonthOutlook,outlookSeries,ledgerBudgetedIds} from './dashboardMonthOutlook.js'
 const accounts=[{id:'a',type:'checking',plaidType:'depository',plaidSubtype:'checking',name:'Cash',balance:1000,plaidAccountId:'bank',plaidCurrentBalance:1000}]
 const plans=[{id:'salary',name:'Employer payroll',type:'income',amount:2000,acct:'a',freq:'once',start:'2026-11-20'},{id:'bill',name:'Utility',type:'expense',amount:300,acct:'a',freq:'once',start:'2026-11-22'}]
 const row=(id,date,amount,name,pending=false)=>({id,date,amount,name,pending,accountId:'bank'})
@@ -85,4 +85,19 @@ test('unique past service charges use the posted row only and keep other policie
  for(const rows of [[paid,{...paid,id:'second'}],[{...paid,name:'Travelers Auto Insurance'}],[{...paid,name:'Unrelated'}]]){
    assert.ok(model(rows,scheduled).posted.every(t=>!t.budgeted))
  }
+})
+
+test('ledger checks use dashboard matches across months and exclude unmatched and superseded bank rows',()=>{
+ const scheduled=[...plans,{...plans[1],id:'policy',name:"Homeowner's Insurance",amount:1200,start:'2026-12-14'}]
+ const actuals=[row('old','2026-11-22',300,'Utility'),row('hold','2026-12-14',1200,'Travelers Insurance',true),
+   {...row('posted','2026-12-14',1200,'Travelers Insurance'),pendingTransactionId:'hold'},
+   row('other','2026-12-14',34,'Restaurant'),row('pay','2026-11-20',-2000,'Employer payroll')]
+ const opts={accounts,scheduled,actuals,today:'2026-12-17'}
+ const ids=ledgerBudgetedIds({...opts,from:'2026-11-01'})
+ assert.deepEqual([...ids].sort(),['old','pay','posted'])
+ for(const month of ['2026-11','2026-12']){
+   for(const t of dashboardMonthOutlook({...opts,month}).posted) assert.equal(ids.has(t.id),t.budgeted)
+ }
+ const pending=row('pending','2026-11-22',300,'Utility',true)
+ assert.ok(ledgerBudgetedIds({...opts,actuals:[pending],from:'2026-11-01',today:'2026-11-22'}).has('pending'))
 })

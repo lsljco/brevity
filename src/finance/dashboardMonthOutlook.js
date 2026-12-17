@@ -17,9 +17,9 @@ function sameService(plan, transaction) {
  return /\blife\s*time fitness\b/.test(title) && /\blife\s*time\b/.test(merchant)
 }
 
-export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month,today,projection}){
- const from=month+'-01',end=new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).toISOString().slice(0,10),cutoff=end<today?end:today,links=buildUniquePlaidAccountMap(accounts),days=(a,b)=>Math.ceil((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000)
- const scoped=[...new Map(actuals.filter(t=>t.id&&links[t.accountId]&&!t._deleted&&Number.isFinite(Number(t.amount))&&t.date<=today).map(t=>[t.id,t])).values()],superseded=new Set(scoped.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean)),bank=scoped.filter(t=>!superseded.has(t.id)&&!isTransferTransaction(t)),posted=bank.filter(t=>!t.pending&&t.date>=from&&t.date<=cutoff),pending=bank.filter(t=>t.pending&&t.date>=from&&t.date<=end),plans=scheduled.filter(t=>!isTransferTransaction(t))
+function matchForecastActivity({accounts,scheduled,actuals,from,end,today}){
+ const links=buildUniquePlaidAccountMap(accounts),days=(a,b)=>Math.ceil((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000)
+ const scoped=[...new Map(actuals.filter(t=>t.id&&links[t.accountId]&&!t._deleted&&Number.isFinite(Number(t.amount))&&t.date<=today).map(t=>[t.id,t])).values()],superseded=new Set(scoped.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean)),bank=scoped.filter(t=>!superseded.has(t.id)&&!isTransferTransaction(t)),plans=scheduled.filter(t=>!isTransferTransaction(t))
  const forecast=buildOutstandingCashForecast(accounts,plans,scoped,{today,days:Math.max(1,days(end,today)+7),pastDays:Math.max(14,days(today,from)+7),reconcile:true})
  // Read matches before filtering by occurrence date. A paycheck can arrive in the prior month.
  const budgetedIds = new Set()
@@ -46,6 +46,23 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
      serviceMatches.add(r)
    }
  }
+ return {forecast,bank,budgetedIds,serviceMatches}
+}
+
+// Match against all bank activity, even when search or pagination hides a competing debit.
+export function ledgerBudgetedIds({accounts,scheduled,actuals,from,today}) {
+ if (!from || from > today) return new Set()
+ const end = monthEnd(today.slice(0,7))
+ const {bank,budgetedIds} = matchForecastActivity({accounts,scheduled,actuals,from,end,today})
+ return new Set(bank.filter(t => budgetedIds.has(t.id)).map(t => t.id))
+}
+
+const monthEnd = month => new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).toISOString().slice(0,10)
+
+export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month,today,projection}){
+ const from=month+'-01',end=monthEnd(month),cutoff=end<today?end:today
+ const {forecast,bank,budgetedIds,serviceMatches}=matchForecastActivity({accounts,scheduled,actuals,from,end,today})
+ const posted=bank.filter(t=>!t.pending&&t.date>=from&&t.date<=cutoff),pending=bank.filter(t=>t.pending&&t.date>=from&&t.date<=end)
  const sum=(rows,positive)=>round(rows.filter(t=>positive?Number(t.amount)<0:Number(t.amount)>=0).reduce((n,t)=>n+Math.abs(Number(t.amount)),0))
  const actual={income:sum(posted,true),expense:sum(posted,false)};actual.net=round(actual.income-actual.expense)
  const remaining={income:0,expense:0},original={income:0,expense:0},expected=[],overdue=[]

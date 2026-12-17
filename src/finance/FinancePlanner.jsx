@@ -3201,7 +3201,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {showActuals ? <BulkTransactionEditor rows={transactionViewActuals} categories={categoryOptions} readOnly={readOnly} onOpen={openActualTxModal} onReview={reviewBulkTransactions}/> : (
+            {showActuals ? <BulkTransactionEditor rows={transactionViewActuals} accounts={cashLedger.forecastAccounts} scheduled={forecastScope.transactions} actuals={cashForecastActuals} categories={categoryOptions} readOnly={readOnly} onOpen={openActualTxModal} onReview={reviewBulkTransactions}/> : (
               scheduledViewTransactions.map(tx => {
                   const freqLabel = tx.budgetLine ? `Budgeted for ${transactionFilter?.budgetPeriodLabel}` : FREQ_OPTS.find(f => f.v === tx.freq)?.l || tx.freq
                   return (
