@@ -54,3 +54,23 @@ test('overdue plans remain reviewable without duplicating posted expenses in tot
   assert.ok(m.overdue.some(item => item.name === 'Unconfirmed utility'))
   assert.equal(outlookSeries(m,today).at(-1).outlook, m.outlook.net)
 })
+test('budgeted flags follow individual projections and bank matches only',()=>{
+ const scheduled=[{...plans[1],start:'2026-11-14'},plans[0]]
+ const m=model([
+   row('paid','2026-11-14',-2000,'Employer payroll'),
+   row('charge','2026-11-14',300,'Utility',true),
+   row('other','2026-11-03',300,'Other'),
+   row('extra','2026-11-13',40,'Purchase',true)
+ ],scheduled)
+ assert.deepEqual(m.posted.map(t=>t.budgeted),[true,false])
+ assert.deepEqual(m.expected.map(t=>t.budgeted),[true,false])
+ assert.equal(m.outlook.expense,640)
+ assert.deepEqual(model([]).expected.map(t=>t.budgeted),[true,true])
+})
+test('historical posted expenses retain schedule matches and deposits alone are unbudgeted',()=>{
+ const actuals=[row('paid','2026-11-22',300,'Utility'),row('extra','2026-11-24',-40,'Deposit')]
+ const m=dashboardMonthOutlook({accounts,scheduled:plans,actuals,month:'2026-11',today:'2026-12-04'})
+ assert.deepEqual(m.posted.map(t=>t.budgeted),[true,false])
+ assert.equal(m.expected.length,0)
+ assert.equal(m.outlook.net,-260)
+})
