@@ -92,7 +92,7 @@ export function resourceForOperation(operation) {
   if(operation.type==='finance.category.save')return `shared:${SHARED_KEYS.finance}`
   if(operation.type==='transaction.bulk.update')return `shared:${SHARED_KEYS.overrides}`
   if (operation.type === 'transaction.allocate' || operation.type === 'transaction.categorize' || operation.type === 'transaction.update') return `shared:${SHARED_KEYS.overrides}`
-  if (['transaction.rule.create','transaction.rule.update','transaction.rule.delete'].includes(operation.type)) return `shared:${SHARED_KEYS.rules}`
+  if (['transaction.rule.create','transaction.rule.update','transaction.rule.delete','transaction.rule.reorder'].includes(operation.type)) return `shared:${SHARED_KEYS.rules}`
   if (operation.type === 'budget.update') return `shared:${SHARED_KEYS.budget}`
   if (operation.type === 'forecast.update') return `shared:${SHARED_KEYS.forecasts}`
   if (operation.type === 'finance.account.link' || (operation.type.startsWith('finance.close.') || operation.type.startsWith('finance.forecast-close.') || ['finance.spending.review','finance.statement.import','finance.reserve.set'].includes(operation.type))) return `shared:${SHARED_KEYS.finance}`
@@ -349,6 +349,14 @@ export function applyRecordOperation(value, operation, createId = randomUUID, co
     if(!prior)throw Error('That categorization rule no longer exists. Refresh Brevity and try again.')
     const updated={...prior,name:payload.title||prior.name,createdDate:payload.createdDate,applyToExisting:payload.applyToExisting??Boolean(prior.applyToExisting),criteria:clone(payload.criteria),conditions:{accounts:payload.accountId===undefined?clone(prior.conditions?.accounts||{on:false,value:''}):{on:Boolean(payload.accountId),value:payload.accountId||''}},actions:{...prior.actions,updateCategory:{on:true,value:payload.category},...(payload.vendorId===undefined?{}:{assignVendor:{on:Boolean(payload.vendorId),value:payload.vendorId||''}})}}
     return {before,after:items.map(item=>item.id===operation.targetId?updated:item)}
+  }
+  if (operation.type === 'transaction.rule.reorder') {
+    const items=Array.isArray(value)?value:[]
+    const byId=new Map(items.map(rule=>[rule.id,rule]))
+    const ids=payload.priority
+    if(!Array.isArray(ids)||ids.length!==items.length||new Set(ids).size!==items.length||ids.some(id=>!byId.has(id)))throw Error('Rules changed. Refresh and review the latest order.')
+    // The existing engine applies the last matching category last.
+    return {before,after:ids.map(id=>byId.get(id)).reverse()}
   }
   if (operation.type === 'transaction.rule.delete') {
     const items=Array.isArray(value)?value:[]
