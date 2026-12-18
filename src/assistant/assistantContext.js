@@ -1,3 +1,4 @@
+import { readCachedRecord } from '../household/bankCache.js'
 import { getHouseholdDateKey } from '../finance/financeTime.js'
 import { isRealizedIncomeTransaction, isTransferTransaction } from '../finance/reportingData.js'
 import { PILLAR_ANALYSIS_SCHEMA_VERSION } from '../household/pillarAnalysisCache.js'
@@ -16,7 +17,7 @@ export function sanitizeForAssistant(value,depth=0){
   if(typeof value==='string'){if(LARGE_VALUE.test(value))return'[large value omitted]';return value.length>4000?`${value.slice(0,4000)}…`:value}
   return value
 }
-function read(storage,key,fallback){return sanitizeForAssistant(safeJson(storage?.getItem?.(key),fallback))}
+function read(storage,key,fallback){return sanitizeForAssistant(safeJson(readCachedRecord(storage, key),fallback))}
 function transactionText(transaction){return[transaction?.name,transaction?.merchant_name,transaction?.originalStatement,transaction?.original_description,transaction?.category,transaction?.cat,transaction?.accountName,transaction?.institution,transaction?.date].filter(Boolean).join(' ').toLowerCase()}
 function meaningfulTerms(query=''){const ignored=new Set(['what','when','where','which','with','from','that','this','have','does','about','show','tell','please','could','would']);return[...new Set(String(query).toLowerCase().match(/[a-z0-9]{3,}/g)||[])].filter(term=>!ignored.has(term)).slice(0,12)}
 export function summarizeTransactions(transactions=[]){
