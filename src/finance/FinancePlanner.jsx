@@ -2525,7 +2525,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       {view==='accounting'&&<AccountingWorkspace onEditBankTransaction={openActualTxModal} transactionEditorOpen={Boolean(selActualTx)||showTransactionRules} data={data} actuals={retainedActuals} rules={txRules} budget={dailyBudget} overrides={txOverrides} readOnly={readOnly} vendors={vendorDirectory?.vendors||[]} onRules={initial=>{setTransactionRuleInitial(initial);setShowTransactionRules(true)}} onExpand={updates=>{
         if(JSON.stringify(loadSavedValue('lslj_tx_rules_v1',[]))!==JSON.stringify(storedTxRules))throw Error('Rules changed. Refresh before updating.')
         return stageDirectFinanceReview({summary:'Use Contains and both money directions for '+updates.length+' rules',storageKey:'lslj_tx_rules_v1',surfaceError:true,
-          operations:updates.map(({id,criteria})=>({type:'transaction.rule.update',targetId:id,description:(txRules.find(r=>r.id===id)?.name||'Rule').slice(0,90)+' · Contains and both money directions',payload:{criteria}}))})
+          operations:updates.map(({id,criteria})=>({type:'transaction.rule.update',targetId:id,description:(txRules.find(r=>r.id===id)?.name||'Rule').slice(0,90)+' · '+(criteria.some(c=>c.operator==='exactly')?'Keep exact match':'Contains')+' and both money directions',payload:{criteria}}))})
       }} onOrder={ordered=>{
         const current=loadSavedValue('lslj_tx_rules_v1',[])
         if(JSON.stringify(current.map(r=>r.id))!==JSON.stringify(txRules.map(r=>r.id)))throw Error('Rules changed. Refresh and review the latest order.')

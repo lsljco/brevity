@@ -50,12 +50,13 @@ export default function RulesTable({rules,actuals=[],overrides={},onExpand,accou
   const all=rows.length>0&&rows.every(x=>selected.includes(x.rule.id))
   const picked=order.filter(r=>selected.includes(r.id))
   const [preview,setPreview]=useState(null)
-  function previewExpansion(){
+  function previewExpansion(mode='all'){
     setError('')
     const updates=[],skipped=[]
     const next=rules.map(rule=>{
       try{
-        const criteria=bothDirectionsCriteria(rule)
+        if(mode==='skip'&&selected.includes(rule.id))return rule
+        const criteria=bothDirectionsCriteria(rule,mode==='keep'&&selected.includes(rule.id))
         if(JSON.stringify(criteria)===JSON.stringify(criteriaForSavedRule(rule)))return rule
         updates.push({id:rule.id,criteria})
         return {...rule,criteria}
@@ -70,7 +71,7 @@ export default function RulesTable({rules,actuals=[],overrides={},onExpand,accou
       const label=row=>[overrides[tx.id]?.category||row.category||'Uncategorized',vendors.find(v=>v.id===row._ruleVendorId)?.name].filter(Boolean).join(' · ')
       if(label(before)!==label(after))changes.push([tx.date,tx.merchant_name||tx.name,label(before)+' → '+label(after)].join(' · '))
     }
-    setPreview({updates,skipped,changes,base:JSON.stringify(rules)})
+    setPreview({mode,updates,skipped,changes,base:JSON.stringify(rules)})
   }
   async function expand(){
     setBusy(true);setError('')
@@ -95,13 +96,13 @@ export default function RulesTable({rules,actuals=[],overrides={},onExpand,accou
       <h2>Transaction Rules <small>{rows.length}</small></h2>
       {!readOnly&&(draft?<><button disabled={busy} onClick={()=>{setDraft(null);setError('')}}>Cancel</button>
         <button className="rt-primary" disabled={busy||changed||order.every((r,i)=>r.id===live[i].id)} onClick={save}>Review order</button></>:<>
-        {onExpand&&<button disabled={busy||!rules.length} onClick={previewExpansion}>Update all rules</button>}
+        {onExpand&&<button disabled={busy||!rules.length} onClick={()=>previewExpansion()}>Update all rules</button>}
         <button disabled={rules.length<2} onClick={begin}>⠿ Change Order</button>
         <button className="rt-primary" onClick={()=>onOpen({fromTable:true})}>+ New Rule</button></>)}
     </div>
     {preview&&!draft&&<div>
       <strong>{preview.updates.length} rules to update · {preview.changes.length} posted category or vendor changes</strong>
-      <p>Use Contains for exact merchant and statement matches and allow deposits and withdrawals. Short names may match inside longer names. Account, amount, history and priority settings stay in place.</p>
+      <p>{preview.mode==='keep'?'Selected rules keep their text comparisons and allow both directions. Other rules use the following settings. ':preview.mode==='skip'?'Selected rules stay unchanged. ':''}Use Contains for exact merchant and statement matches and allow deposits and withdrawals. Short names may match inside longer names. Account, amount, history and priority settings stay in place.</p>
       {preview.skipped.length>0&&<p>Review separately · {preview.skipped.join(', ')}</p>}
       <details><summary>Preview posted activity</summary>{preview.changes.map((line,i)=><p key={i}>{line}</p>)}</details>
       <button disabled={busy||!preview.updates.length||preview.base!==JSON.stringify(rules)} onClick={expand}>Review rule updates</button>
@@ -118,6 +119,10 @@ export default function RulesTable({rules,actuals=[],overrides={},onExpand,accou
         {(query||field||sort.key!=='name'||!sort.ascending)&&<button onClick={()=>{search('');setField('');select([]);setMenu(null);setSort({key:'name',ascending:true})}}>Reset</button>}
       </div>}
       {picked.length>0&&<><strong>{picked.length} selected</strong>
+        {!draft&&onExpand&&<>
+          <button disabled={busy} onClick={()=>previewExpansion('keep')}>Update all, keep selected text exact</button>
+          <button disabled={busy} onClick={()=>previewExpansion('skip')}>Update all except selected</button>
+        </>}
         {draft&&!changed?<><button disabled={busy} onClick={()=>move(selected,0)}>Move to top</button><button disabled={busy} onClick={()=>move(selected,order.length)}>Move to bottom</button></>:!draft&&<button onClick={begin}>Reorder selected</button>}
         <button onClick={()=>select([])}>Clear</button></>}
     </div>

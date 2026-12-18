@@ -70,7 +70,7 @@ export function criteriaForSavedRule(rule){
 }
 
 // Drop direction within each AND group without turning an OR into an AND.
-export function bothDirectionsCriteria(rule){
+export function bothDirectionsCriteria(rule,keepExact=false){
  const original=criteriaForSavedRule(rule)
  const groups=[[]]
  for(const item of original){
@@ -79,7 +79,7 @@ export function bothDirectionsCriteria(rule){
   const group=groups.at(-1)
   const text=['merchantName','originalStatement'].includes(item.field)
   group.push({...item,join:group.length||groups.length===1?'and':'or',
-   operator:text&&item.operator==='exactly'?'contains':item.operator})
+   operator:!keepExact&&text&&item.operator==='exactly'?'contains':item.operator})
  }
  if(groups.some(group=>!group.length))throw Error('A direction-only condition needs another criterion.')
  return normalizeRuleCriteria(groups.flat())
