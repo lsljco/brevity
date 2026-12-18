@@ -98,6 +98,10 @@ test('bulk matching keeps scope, actions and grouped amount limits for deposits 
  const [updated]=applyRecordOperation([prior],op).after
  assert.deepEqual(updated,{...prior,criteria})
  assert.equal(criteria[2].join,'or')
+ const keep=bothDirectionsCriteria(prior,true)
+ assert.equal(keep[0].operator,'exactly')
+ assert.equal(keep.some(c=>c.field==='direction'),false)
+ assert.deepEqual(applyRecordOperation([prior],{...op,payload:{criteria:keep}}).after[0].criteria,keep)
  for(const n of [51,-51])assert.equal(transactionMatchesRule({merchant_name:'My Shop',amount:n,accountId:'bank'},updated),true)
  assert.equal(transactionMatchesRule({merchant_name:'My Shop',amount:20,accountId:'bank'},updated),false)
  assert.equal(transactionMatchesRule({merchant_name:'My Shop',amount:51,accountId:'other'},updated),false)
