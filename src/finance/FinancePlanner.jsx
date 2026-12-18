@@ -4,7 +4,7 @@ import {labelTransactionCategory,labelRuleCategories} from './categoryCatalog.js
 const AccountingWorkspace=lazy(()=>import('./AccountingWorkspace.jsx'))
 const BulkTransactionEditor=lazy(()=>import('./BulkTransactionEditor.jsx'))
 import {buildRuleSuggestions,suggestionOperations} from './ruleSuggestions.js'
-import {describeRuleCriteria} from './ruleCriteria.js'
+import {describeRuleCriteria,prepareRuleForMatching} from './ruleCriteria.js'
 import {useFinancialListSort} from './FinancialListSort.jsx'
 import SortableFinancialTable from './SortableFinancialTable.jsx'
 const DashboardMonthOutlook = lazy(() => import('./DashboardMonthOutlook.jsx'))
@@ -1306,7 +1306,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const [storedTxOverrides, setTxOverrides] = useState(() => loadSavedValue('lslj_tx_overrides_v1', {}))
   const [storedTxRules, setTxRules] = useState(() => loadSavedValue('lslj_tx_rules_v1', []))
   const txOverrides=useMemo(()=>Object.fromEntries(Object.entries(storedTxOverrides).map(([id,t])=>[id,labelTransactionCategory(t,data.categoryCatalog||[])])),[storedTxOverrides,data.categoryCatalog])
-  const txRules=useMemo(()=>storedTxRules.map(r=>labelRuleCategories(r,data.categoryCatalog||[])),[storedTxRules,data.categoryCatalog])
+  const txRules=useMemo(()=>storedTxRules.map(r=>prepareRuleForMatching(labelRuleCategories(r,data.categoryCatalog||[]))),[storedTxRules,data.categoryCatalog])
   const [goals, setGoals] = useState(() => loadSavedValue('fp_goals', []))
   const [debts, setDebts] = useState(() => normalizeDebts(loadSavedValue(DEBT_STORAGE_KEY, [])))
   const [selActualTx, setSelActualTx] = useState(null)  // actual tx open in edit modal
@@ -1537,6 +1537,14 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   )
   const unmappedActuals = actualAccountScope.unmapped
 
+  // Share results across the account, forecast and spending views for this data snapshot.
+  const ruledActual=useMemo(()=>{
+    const cache=new WeakMap()
+    return tx=>{
+      if(!cache.has(tx))cache.set(tx,applyTransactionRules(tx,txRules,data.accounts,data.categoryCatalog||[]))
+      return cache.get(tx)
+    }
+  },[txRules,data.accounts,data.categoryCatalog])
   const reviewedCategoryOverrides=useMemo(()=>{const sources=new Map(retainedActuals.map(t=>[t.id,t]));return Object.fromEntries(Object.entries(txOverrides).map(([id,o])=>[id,{...sources.get(id),...o}]))},[retainedActuals,txOverrides])
   const categoryOptions = useMemo(() => accountingCategoryOptions({
     catalog: data.categoryCatalog, scheduled: data.transactions, actuals: retainedActuals,
@@ -1553,18 +1561,18 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   // Actuals filtered by selected accounts, with user overrides applied
   const filteredActuals = useMemo(() => {
     return decorateVendorTransactions(actualAccountScope.included
-      .map(tx => applyTransactionRules(tx, txRules, data.accounts))
+      .map(tx => ruledActual(tx))
       .map(tx => txOverrides[tx.id] ? { ...tx, ...txOverrides[tx.id] } : tx)
       .filter(tx => !tx._deleted).map(categorizeReviewedActual),vendorDirectory,'posted',vendorOrder)
   }, [categoryReviewIds,actualAccountScope, data.accounts, data.transactions,dailyBudget,reviewedCategoryOverrides, txOverrides, txRules,vendorDirectory,vendorOrder])
-  const groupReviewActuals = useMemo(()=>decorateVendorTransactions(retainedActuals.map(tx=>labelTransactionCategory(reviewedTransactionMetadata(applyTransactionRules(tx,txRules,data.accounts),txOverrides[tx.id]),data.categoryCatalog||[])).filter(tx=>!tx._deleted),vendorDirectory,'posted',vendorOrder),[retainedActuals,txRules,txOverrides,data.accounts,data.categoryCatalog,vendorDirectory,vendorOrder])
+  const groupReviewActuals = useMemo(()=>decorateVendorTransactions(retainedActuals.map(tx=>labelTransactionCategory(reviewedTransactionMetadata(ruledActual(tx),txOverrides[tx.id]),data.categoryCatalog||[])).filter(tx=>!tx._deleted),vendorDirectory,'posted',vendorOrder),[retainedActuals,txRules,txOverrides,data.accounts,data.categoryCatalog,vendorDirectory,vendorOrder])
   const balanceActuals = useMemo(
     () => mappedTransactionsForBalanceReconstruction(actualAccountScope.included, plaidIdToLocal).filter(transaction => !transaction.pending),
     [actualAccountScope.included, plaidIdToLocal],
   )
   const cashForecastActuals = useMemo(
     () => decorateVendorTransactions(mappedTransactionsForBalanceReconstruction(actualAccountScope.included, plaidIdToLocal)
-      .filter(transaction => forecastScope.accountIds.has(plaidIdToLocal[transaction?.accountId])).map(tx=>categorizeReviewedActual({...applyTransactionRules(tx,txRules,data.accounts),...(txOverrides[tx.id]||{})})),vendorDirectory,'posted',vendorOrder),
+      .filter(transaction => forecastScope.accountIds.has(plaidIdToLocal[transaction?.accountId])).map(tx=>categorizeReviewedActual({...ruledActual(tx),...(txOverrides[tx.id]||{})})),vendorDirectory,'posted',vendorOrder),
     [categoryReviewIds,actualAccountScope.included, forecastScope.accountIds, plaidIdToLocal,vendorDirectory,vendorOrder,txRules,txOverrides,dailyBudget,reviewedCategoryOverrides,data.accounts,data.transactions],
   )
   const recoveryFinanceSources = useMemo(() => ({
@@ -1634,7 +1642,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     if (!plaidActuals) return []
     const names = new Set()
     plaidActuals.forEach(transaction => {
-      const ruled = applyTransactionRules(transaction, txRules, data.accounts)
+      const ruled = ruledActual(transaction)
       const visible = txOverrides[transaction.id] ? { ...ruled, ...txOverrides[transaction.id] } : ruled
       ;[transaction.name, transaction.merchant_name, visible.name].filter(Boolean).forEach(name => names.add(name))
     })
@@ -2205,7 +2213,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     refresh();window.addEventListener(SHARED_STATE_EVENT,refresh);window.addEventListener('storage',refresh)
     return () => {window.removeEventListener(SHARED_STATE_EVENT,refresh);window.removeEventListener('storage',refresh)}
   },[view])
-  const allSpendingActuals = useMemo(() => retainedActuals.map(tx => applyTransactionRules(tx,txRules,data.accounts)).map(tx => txOverrides[tx.id]?{...tx,...txOverrides[tx.id]}:tx).filter(tx=>!tx._deleted).map(tx=>categorizeExpense(tx,{overrides:reviewedCategoryOverrides,scheduled:data.transactions,budget:dailyBudget})),[retainedActuals,txRules,txOverrides,reviewedCategoryOverrides,data.accounts,data.transactions,dailyBudget])
+  const allSpendingActuals = useMemo(() => retainedActuals.map(tx => ruledActual(tx)).map(tx => txOverrides[tx.id]?{...tx,...txOverrides[tx.id]}:tx).filter(tx=>!tx._deleted).map(tx=>categorizeExpense(tx,{overrides:reviewedCategoryOverrides,scheduled:data.transactions,budget:dailyBudget})),[retainedActuals,txRules,txOverrides,reviewedCategoryOverrides,data.accounts,data.transactions,dailyBudget])
   const spendingSources = useMemo(() => operatingSpendingSources({accounts:data.accounts,scheduled:data.transactions,actuals:allSpendingActuals,budget:dailyBudget,reviews:data.spendingReviews,period:{from:todayKey.slice(0,7)+'-01',to:todayKey},budgetLegacyYear:t.getFullYear(),budgetLegacyAccountId:data.accounts.find(a=>a.id==='a1')?.id}),[data,allSpendingActuals,dailyBudget,todayKey])
   const todayAlignment = useMemo(() => buildDailyAlignmentSnapshot({
     date: todayKey,
@@ -3319,7 +3327,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       {/* ══════════ BUDGET ══════════ */}
       {view === 'budget' && (
         <div className="finance-inner">
-          <Suspense fallback={<p>Loading budget…</p>}><BudgetView readOnly={readOnly} vendorOrder={vendorOrder}
+          <Suspense fallback={<p>Loading budget…</p>}><BudgetView accountingCategories={categoryOptions} readOnly={readOnly} vendorOrder={vendorOrder}
             data={fd}
             plaidActuals={filteredActuals}
             freshnessMessage={actualsFreshnessMessage}
@@ -3365,7 +3373,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
         </div>
       )}
 
-      {view === 'vendors' && <Suspense fallback={<p>Loading vendors…</p>}><VendorWorkspace vendorOrder={vendorOrder} initialVendorId={vendorFocus} financeVersion={(()=>{try{return captureFinanceReviewVersion()}catch{return undefined}})()} currentMember={currentMember} readOnly={readOnly} planned={data.transactions} actuals={(plaidActuals||[]).map(tx=>({...applyTransactionRules(tx,txRules,data.accounts),...(txOverrides[tx.id]||{})}))}/></Suspense>}
+      {view === 'vendors' && <Suspense fallback={<p>Loading vendors…</p>}><VendorWorkspace vendorOrder={vendorOrder} initialVendorId={vendorFocus} financeVersion={(()=>{try{return captureFinanceReviewVersion()}catch{return undefined}})()} currentMember={currentMember} readOnly={readOnly} planned={data.transactions} actuals={(plaidActuals||[]).map(tx=>({...ruledActual(tx),...(txOverrides[tx.id]||{})}))}/></Suspense>}
       {/* ══════════ FORMS ══════════ */}
       {!readOnly && view === 'tx-form'   && <div className="finance-inner"><TxForm categoryOptions={categoryOptions}   tx={editTx}   accounts={data.accounts} onSave={updateTx}   onCancel={() => setView('transactions')} /></div>}
 
