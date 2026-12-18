@@ -22,7 +22,7 @@ function loadBudget() {
   try { return JSON.parse(localStorage.getItem(BUDGET_LS_KEY)) || {} } catch { return {} }
 }
 
-export default function BudgetView({ vendorOrder='', freshnessMessage='', freshnessStatus='unknown', unmappedActuals=[], includesUnmapped=false, allAccountMap={}, onReviewAccounts, data, plaidActuals = [], rawActuals=plaidActuals, legacyAccountId = '', initialMonth, onOpenTransactions, onOpenRecurring, onReviewBudgetChange, onReview, readOnly = false }) {
+export default function BudgetView({ accountingCategories, vendorOrder='', freshnessMessage='', freshnessStatus='unknown', unmappedActuals=[], includesUnmapped=false, allAccountMap={}, onReviewAccounts, data, plaidActuals = [], rawActuals=plaidActuals, legacyAccountId = '', initialMonth, onOpenTransactions, onOpenRecurring, onReviewBudgetChange, onReview, readOnly = false }) {
   const hasActualsSnapshot = hasBudgetActualsSnapshot(rawActuals, freshnessStatus)
   const [budget, setBudget] = useState(loadBudget)
   const [period, setPeriod] = useState('monthly') // monthly | annual
@@ -93,6 +93,7 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
     return line.transactions.reduce((total, transaction) => total + calculateTransactionAmountForMonth(transaction, monthDate), 0)
   }
 
+  if(mode==='year')return <AnnualBudget accountingCategories={accountingCategories} month={selMonth} year={selYear} onYear={setSelYear} accounts={data.accounts} scheduled={data.transactions} actuals={plaidActuals} budget={budget} legacyYear={legacyYear} legacyAccountId={legacyAccountId} onPlan={()=>setMode('plan')} onActual={month=>{if(Number.isInteger(month))setSelMonth(month);setMode('monthly-view')}}/>
   const catBudgeted = cat => data.accounts.reduce((sum,account)=>{const explicit=Object.values(budget.categoryLimits||{}).find(e=>e.accountId===account.id&&e.month===monthKey&&e.category===cat);return sum+(explicit?explicit.amount:(BUDGET_CATS[cat]||[]).filter(l=>l.accountId===account.id).reduce((s,l)=>s+getBudgeted(l),0))},0)
   const lineActual = line => actualAllocation.byLine[line.id] || 0
   const catActual = cat => syncedActualsByCategory[cat] || 0
@@ -119,7 +120,6 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
     ...consolidated(cat).map(row=>({group:cat,category:row.name,direction:cat==='Income'?'Income':'Expense',budget:row.budget,actual:row.actual,variance:row.budget-row.actual})),
     ...(actualAllocation.unallocatedByCategory[cat]?[{group:cat,category:'Unallocated bank activity',direction:cat==='Income'?'Income':'Expense',budget:0,actual:actualAllocation.unallocatedByCategory[cat],variance:-actualAllocation.unallocatedByCategory[cat]}]:[])
   ])
-  if(mode==='year')return <AnnualBudget year={selYear} onYear={setSelYear} accounts={data.accounts} scheduled={data.transactions} actuals={plaidActuals} budget={budget} legacyYear={legacyYear} legacyAccountId={legacyAccountId} onPlan={()=>setMode('plan')} onActual={month=>{if(Number.isInteger(month))setSelMonth(month);setMode('monthly-view')}}/>
   if (mode === 'monthly-view') {
     const expenseCats = Object.entries(DISPLAY_BUDGET_CATS)
     return (
@@ -149,7 +149,7 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
           </div>
         </div>
 
-        <MeetingBudgetActual budgetMonth={monthKey} onBudgetMonthChange={changeBudgetMonth} data={{accounts:data.accounts,scheduled:data.transactions,actuals:plaidActuals,budget,budgetLegacyYear:legacyYear,budgetLegacyAccountId:legacyAccountId,transactionFreshnessStatus:freshnessStatus}} asOf={getHouseholdDateKey()} readOnly={readOnly}/><CategoryBudgetSummary accounts={data.accounts} scheduled={data.transactions} actuals={plaidActuals} budget={budget} month={monthKey} legacyYear={legacyYear} legacyAccountId={legacyAccountId} onReview={onReview} readOnly={readOnly} actualsAvailable={hasActualsSnapshot}/>
+        <MeetingBudgetActual budgetMonth={monthKey} onBudgetMonthChange={changeBudgetMonth} data={{accountingCategories,accounts:data.accounts,scheduled:data.transactions,actuals:plaidActuals,budget,budgetLegacyYear:legacyYear,budgetLegacyAccountId:legacyAccountId,transactionFreshnessStatus:freshnessStatus}} asOf={getHouseholdDateKey()} readOnly={readOnly}/><CategoryBudgetSummary accounts={data.accounts} scheduled={data.transactions} actuals={plaidActuals} budget={budget} month={monthKey} legacyYear={legacyYear} legacyAccountId={legacyAccountId} onReview={onReview} readOnly={readOnly} actualsAvailable={hasActualsSnapshot}/>
         {!hasActualsSnapshot ? <section className="budget-coverage" role="status" aria-label="Budget actuals unavailable">
           <h3>Actual spending is unavailable</h3>
           <p>{freshnessMessage || 'No verified bank transaction snapshot is available.'}</p>
@@ -324,7 +324,7 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
           <button className="annual-return" onClick={()=>setMode('year')}>Household Budget</button>
           <button onClick={() => setMode('monthly-view')}
             style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(197,164,109,0.3)', background: 'rgba(197,164,109,0.08)', color: 'var(--gold)', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'var(--font)' }}>
-            ← Monthly View
+            View Budget vs. Actuals
           </button>
           <div style={{ display: 'flex', borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden' }}>
             {['monthly','annual'].map(p => (
@@ -340,7 +340,6 @@ export default function BudgetView({ vendorOrder='', freshnessMessage='', freshn
       </div>
 
       <FinanceExport report={{title:`Budget Plan ${selYear}`,notes:[`Accounts: ${data.accounts.map(a=>a.name).join(', ')}`,'Individual reviewed target records; totals include all scheduled occurrences.'],sections:[recordsSection('Annual plan',budgetLines.map(line=>({group:line.category,category:line.name,account:line.accountId,...Object.fromEntries(MONTHS.map((m,i)=>[m,getBudgeted(line,i,selYear)])),total:annualTotal(line)})))]}}/>
-      <MeetingBudgetActual budgetMonth={monthKey} onBudgetMonthChange={changeBudgetMonth} data={{accounts:data.accounts,scheduled:data.transactions,actuals:plaidActuals,budget,budgetLegacyYear:legacyYear,budgetLegacyAccountId:legacyAccountId,transactionFreshnessStatus:freshnessStatus}} asOf={getHouseholdDateKey()} readOnly={readOnly}/><CategoryBudgetSummary accounts={data.accounts} scheduled={data.transactions} actuals={plaidActuals} budget={budget} month={monthKey} legacyYear={legacyYear} legacyAccountId={legacyAccountId} onReview={onReview} readOnly={readOnly} actualsAvailable={hasActualsSnapshot}/>
       {/* Table */}
       <div style={{ overflowX: 'auto', borderRadius: 16, border: '1px solid rgba(255,255,255,0.07)' }}>
         <SortableFinancialTable style={{ width: '100%', borderCollapse: 'collapse', minWidth: period === 'monthly' ? 1100 : 500 }}>
