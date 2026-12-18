@@ -1,3 +1,4 @@
+import { readCachedRecord } from './bankCache.js'
 import { canonicalizeCalendarReadEvent } from '../family/calendarNames.js'
 import { calendarSnapshotHealth, readCurrentCalendarSnapshot } from '../family/calendarSnapshot.js'
 import { buildCanonicalFinanceModel } from '../finance/financeDomain.js'
@@ -572,7 +573,7 @@ export function collectPillarContextFromStorage(pillar, storage, asOfDate = getH
       accounts:valueArray(rawFinance.accounts).filter(value => value && typeof value === 'object'),
       transactions:valueArray(rawFinance.transactions).filter(value => value && typeof value === 'object'),
     }))
-    const actualsSource = storage.getItem('plaid_actuals_cache')
+    const actualsSource = readCachedRecord(storage, 'plaid_actuals_cache')
     const parsedActuals = safeJson(actualsSource || 'null', null)
     const actuals = Array.isArray(parsedActuals) ? parsedActuals : []
     const freshness = valueObject(safeJson(storage.getItem(TRANSACTION_FRESHNESS_KEY) || '{}', {}))
