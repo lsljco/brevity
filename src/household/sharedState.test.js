@@ -612,3 +612,63 @@ test('interrupted bank saves retain the cache when readback is absent, old, diff
     }
   } finally { globalThis.fetch = originalFetch; restore() }
 })
+
+test('large bank snapshots fit under quota without changing the acknowledged JSON', async () => {
+  const { readCachedRecord } = await import('./bankCache.js')
+  const key = 'plaid_actuals_cache'
+  const value = JSON.stringify(Array.from({length:5000}, (_, id)=>({id, merchant:'Coffee ☕ 東京', amount:49.99})))
+  const storage = memoryStorage({[key]:value})
+  const save = storage.setItem
+  storage.setItem = (name, raw) => {
+    if (raw.length > 65536) throw Object.assign(new Error('quota exceeded'), {name:'QuotaExceededError'})
+    save(name, raw)
+  }
+  const records = {[key]:{value, version:7, hash:hashValue(value)}}
+  reconcileSharedRecords(storage, records)
+  assert.ok(storage.getItem(key).length < 65536)
+  assert.equal(readCachedRecord(storage, key), value)
+  assert.equal(getAcknowledgedSharedStateVersion(storage, key), 7)
+  assert.deepEqual(reconcileSharedRecords(storage, records).applied, [])
+  save(key, '[]')
+  assert.equal(readCachedRecord(storage, key), '[]')
+})
+
+test('quota recovery waits for commit, detects competing edits and preserves partial notifications', async () => {
+  const originalFetch = globalThis.fetch, db = globalThis.indexedDB
+  const key = 'homehq_items_v1'
+  const records = {fp_goals:{value:'updated', version:1}, [key]:{value:'remote', version:2}}
+  globalThis.fetch = async () => ({ok:true, json:async()=>({records})})
+  try {
+    for (const mode of ['commit','race','abort']) {
+      const storage = memoryStorage({[key]:'draft'})
+      const save = storage.setItem
+      storage.setItem = (name, raw) => {
+        if (name.endsWith('_local_backup_before_cloud')) throw Object.assign(new Error(), {name:'QuotaExceededError'})
+        save(name, raw)
+      }
+      let copy
+      globalThis.indexedDB = {open(){
+        const tx = {objectStore:()=>({add:row=>{copy=row}})}
+        const req = {result:{transaction:()=>tx, close(){}}}
+        queueMicrotask(()=>{
+          req.onsuccess()
+          assert.equal(storage.getItem(key),'draft')
+          if (mode==='race') save(key,'later')
+          if (mode==='abort') tx.onabort()
+          else tx.oncomplete()
+        })
+        return req
+      }}
+      if (mode==='commit') {
+        const result = await syncSharedState(storage)
+        assert.deepEqual(result.applied,['fp_goals',key])
+        assert.equal(storage.getItem(key),'remote')
+      } else {
+        await assert.rejects(syncSharedState(storage), mode==='race'?/changed during/:/storage is full/)
+        assert.equal(storage.getItem(key), mode==='race'?'later':'draft')
+      }
+      assert.equal(copy.value,'draft')
+      assert.equal(copy.key,key+'_local_backup_before_cloud')
+    }
+  } finally { globalThis.fetch=originalFetch; globalThis.indexedDB=db }
+})
