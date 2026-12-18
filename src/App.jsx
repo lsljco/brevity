@@ -1,3 +1,4 @@
+import { readCachedRecord } from './household/bankCache.js'
 import {landingView} from './homehq/landingView.js'
 import {PageActionsContext} from './PageActions.jsx'
 import CompletionSignoffs from './notifications/CompletionSignoffs.jsx'
@@ -96,7 +97,7 @@ function SettingsPage({ currentMember, role, theme, onThemeChange, onSignOut, on
   const label={fontSize:11,letterSpacing:'.1em',textTransform:'uppercase',color:'var(--gold)',margin:'28px 0 14px',display:'block',fontWeight:600}
   const isAdministrator=role==='admin'
   const backupKeys=['brevity_finance_debts_v1','lslj_finance_v9','plaid_actuals_cache','lslj_budget_v1','lslj_actuals_v1','lslj_tx_overrides_v1','lslj_tx_rules_v1','brevity_finance_categories_v1','brevity_finance_scenarios_v1','fp_goals','homehq_items_v1','family_calendar_events_v1','brevity_daily_financial_alignment_v1','brevity_finance_meetings_v1','brevity_household_maintenance_v1','brevity_household_schedule_v1']
-  const handleExport=()=>{if(!isAdministrator)return;const data={format:'brevity-recovery-cache',schemaVersion:2,scope:'local-recovery-cache',exportedAt:new Date().toISOString(),records:{}};backupKeys.forEach(k=>{const raw=localStorage.getItem(k);if(raw!=null){try{data.records[k]=JSON.parse(raw)}catch{data.records[k]=raw}}});const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`brevity-recovery-cache-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(a.href)}
+  const handleExport=()=>{if(!isAdministrator)return;const data={format:'brevity-recovery-cache',schemaVersion:2,scope:'local-recovery-cache',exportedAt:new Date().toISOString(),records:{}};backupKeys.forEach(k=>{const raw=readCachedRecord(localStorage, k);if(raw!=null){try{data.records[k]=JSON.parse(raw)}catch{data.records[k]=raw}}});const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`brevity-recovery-cache-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(a.href)}
   return <div className="settings-page" style={{maxWidth:820,margin:'0 auto',padding:'48px 32px'}}>
     <h1 style={{fontFamily:'var(--font-serif)',fontSize:42,fontWeight:400,color:'var(--white)',margin:'0 0 8px'}}>Settings</h1>
     <p style={{color:'var(--muted)',fontSize:15,margin:'0 0 32px'}}>Review household accounts, shared data, and integration status.</p>

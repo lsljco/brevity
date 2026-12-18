@@ -1,3 +1,4 @@
+import { readCachedRecord } from './bankCache.js'
 import {useEffect,useMemo,useState} from 'react'
 import {dailyFinancialBrief} from '../finance/dailyFinancialBrief.js'
 import {loadFinanceData} from '../finance/financeData.js'
@@ -11,7 +12,7 @@ const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD
 function readSnapshot() {
   try {
     const loaded = loadFinanceData(localStorage, FINANCE_STORAGE_KEY)
-    const actuals = JSON.parse(localStorage.getItem(PLAID_ACTUALS_KEY) || 'null')
+    const actuals = JSON.parse(readCachedRecord(localStorage, PLAID_ACTUALS_KEY) || 'null')
     return { data:loaded.data, actuals, balanceStatus:readLatestBalanceRefreshStatus(), transactionStatus:readTransactionFreshness(localStorage) }
   } catch { return { data:null, actuals:null, balanceStatus:{status:'unknown'}, transactionStatus:{status:'unknown'} } }
 }

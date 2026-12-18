@@ -1,4 +1,5 @@
-import { archiveLocalRecoveryCopies } from './storageRecovery.js'
+import { readCachedRecord, compactBankCache } from './bankCache.js'
+import { archiveLocalRecoveryCopies, archiveRecoveryCopy } from './storageRecovery.js'
 export const SHARED_STATE_EVENT = 'brevity-shared-state-updated'
 export const SHARED_STATE_SYNC_ERROR_EVENT = 'brevity-shared-state-sync-error'
 export const SHARED_STATE_HEALTH_EVENT = 'brevity-shared-state-health'
@@ -63,6 +64,7 @@ function storageCapacityError(cause) {
   return error
 }
 export function setSharedStorageItem(storage, key, value) {
+  if (key === 'plaid_actuals_cache') value = compactBankCache(value)
   try { storage.setItem(key,value);return{recovered:false,removed:[]} }
   catch(error){
     if(!isSharedStorageQuotaError(error))throw error
@@ -100,7 +102,7 @@ export function getAcknowledgedSharedStateVersion(storage, key) {
   let localValue
   let rawMeta
   try {
-    localValue = storage.getItem(normalizedKey)
+    localValue = readCachedRecord(storage, normalizedKey)
     rawMeta = storage.getItem(META_KEY)
   } catch (cause) {
     throw unavailableSharedVersion('The synchronized version could not be verified because browser storage is unavailable.', cause)
@@ -242,7 +244,7 @@ function bankMetadata(record) {
 
 function applyServerRecord(storage, record) {
   if (!record?.key || !SHARED_STATE_KEY_SET.has(record.key) || typeof record.value !== 'string') return false
-  const localValue = storage.getItem(record.key)
+  const localValue = readCachedRecord(storage, record.key)
   if (localValue != null && localValue !== record.value) {
     preserveLocalRecord(storage,record.key,localValue)
   }
@@ -297,7 +299,7 @@ function uploadRecordNow(storage, record, onError, { applyAcknowledgement = true
         // Do not let the response to an older in-flight write erase a newer
         // local edit. Keep that edit local and require an explicit refresh or
         // conflict decision instead of silently rebasing it onto the server.
-        if (applyAcknowledgement && storage.getItem(record.key) === record.value) applyServerRecord(storage, result.record)
+        if (applyAcknowledgement && readCachedRecord(storage, record.key) === record.value) applyServerRecord(storage, result.record)
         else if (applyAcknowledgement) {
           try { storage.setItem(`${record.key}_server_conflict`, JSON.stringify(result.record)) } catch {}
         }
@@ -350,7 +352,7 @@ function serializedUpload(storage, key, task) {
 
 export function writeSharedJson(storage, key, value, now = new Date().toISOString()) {
   const serialized = JSON.stringify(value)
-  const previous = storage.getItem(key)
+  const previous = readCachedRecord(storage, key)
   if (previous === serialized) return { ok:true, record:null, unchanged:true, upload:null }
   if (SHARED_STATE_KEY_SET.has(String(key))) {
     const error = new Error('This household record requires reviewed Action Mode so the change is audited and can be safely undone.')
@@ -420,7 +422,7 @@ export async function persistSharedSourceImport(storage, key, value, nowOrOption
     serialized = JSON.stringify(value)
     if (typeof serialized !== 'string') throw new Error('The source snapshot could not be serialized.')
     // Fail before contacting the server when browser storage is unavailable.
-    storage.getItem(normalizedKey)
+    readCachedRecord(storage, normalizedKey)
   } catch (error) {
     dispatchSyncError(error, normalizedKey)
     throw error
@@ -429,14 +431,14 @@ export async function persistSharedSourceImport(storage, key, value, nowOrOption
   // Capture the reviewed version before entering the per-key queue. Rebuilding
   // it after another write completes would silently rebase an older source
   // snapshot onto newer household data instead of reporting a conflict.
-  const localValueBeforeUpload = storage.getItem(normalizedKey)
+  const localValueBeforeUpload = readCachedRecord(storage, normalizedKey)
   const record = buildSharedRecord(storage, normalizedKey, serialized, now)
   if (!record) throw new Error('This source record is not enabled for household synchronization.')
   if (normalizedKey === 'plaid_actuals_cache') record.sourceReceipts = sourceReceipts
   if (normalizedKey === 'lslj_finance_v9') record.accountSourceReceipt = accountSourceReceipt
   return serializedUpload(storage, normalizedKey, async () => {
     const result = await uploadRecordNow(storage, record, onError, { applyAcknowledgement:false })
-    const localValueAfterUpload = storage.getItem(normalizedKey)
+    const localValueAfterUpload = readCachedRecord(storage, normalizedKey)
     const locallySuperseded = localValueAfterUpload !== localValueBeforeUpload && localValueAfterUpload !== serialized
 
     if (result?.conflict) {
@@ -508,16 +510,19 @@ export async function persistSharedSourceImport(storage, key, value, nowOrOption
 }
 
 export function reconcileSharedRecords(storage, remoteRecords = {}, _now = new Date().toISOString()) {
+  return reconcile(storage, remoteRecords, new Map(), { applied:[], blockedLocal:[] })
+}
+
+function reconcile(storage, remoteRecords, archived, progress) {
   const meta = readMeta(storage)
   const uploads = []
-  const applied = []
-  const blockedLocal = []
+  const { applied, blockedLocal } = progress
   const recoveredCaches = new Set()
   suppressWriteThrough = true
   try {
     reclaimVerifiedDuplicates(storage,remoteRecords)
     SHARED_STATE_KEYS.forEach(key => {
-      const localValue = storage.getItem(key)
+      const localValue = readCachedRecord(storage, key)
       const remote = remoteRecords[key]
       const remoteVersion = Math.max(0, Number(remote?.version || 0))
 
@@ -525,11 +530,15 @@ export function reconcileSharedRecords(storage, remoteRecords = {}, _now = new D
       // records. Never upload or rebase a browser-only value discovered during
       // synchronization; preserve a backup and apply the reviewed server copy.
       if (remote && typeof remote.value === 'string') {
-        if (localValue != null && localValue !== remote.value) {
+        if (localValue != null && localValue !== remote.value && archived.get(key) !== localValue) {
           preserveLocalRecord(storage,key,localValue)
         }
-        const cacheRecovery=setSharedStorageItem(storage,key,remote.value)
-        cacheRecovery.removed.forEach(cacheKey=>recoveredCaches.add(cacheKey))
+        // Also migrate existing large, uncompressed snapshots on first sync.
+        if (localValue !== remote.value || (key === 'plaid_actuals_cache' &&
+            localValue.length >= 65536 && storage.getItem(key) === localValue)) {
+          const cacheRecovery=setSharedStorageItem(storage,key,remote.value)
+          cacheRecovery.removed.forEach(cacheKey=>recoveredCaches.add(cacheKey))
+        }
         const evidenceChanged = bankEvidence(meta[key]) !== bankEvidence(remote)
         meta[key] = { ...bankMetadata(remote), hash:remote.hash || hashValue(remote.value), updatedAt:remote.updatedAt, version:remoteVersion }
         if (localValue !== remote.value || evidenceChanged) applied.push(key)
@@ -541,7 +550,7 @@ export function reconcileSharedRecords(storage, remoteRecords = {}, _now = new D
       // Preserve it under an explicit recovery key, then remove it from the
       // live key. Otherwise every refresh re-reports the same browser-only
       // value and feature readers can mistake it for synchronized truth.
-      setSharedStorageItem(storage,`${key}_local_backup_before_cloud`,localValue)
+      if (archived.get(key) !== localValue) setSharedStorageItem(storage,`${key}_local_backup_before_cloud`,localValue)
       try { storage.removeItem(key) } catch {}
       delete meta[key]
       blockedLocal.push(key)
@@ -549,7 +558,7 @@ export function reconcileSharedRecords(storage, remoteRecords = {}, _now = new D
     const metaRecovery=writeMeta(storage, meta)
     metaRecovery.removed.forEach(cacheKey=>recoveredCaches.add(cacheKey))
   } finally { suppressWriteThrough = false }
-  return { uploads, applied, blockedLocal, meta, recoveredCaches:[...recoveredCaches] }
+  return { uploads, applied:[...new Set(applied)], blockedLocal, meta, recoveredCaches:[...recoveredCaches] }
 }
 
 export async function syncSharedState(storage = window.localStorage, onError) {
@@ -557,12 +566,32 @@ export async function syncSharedState(storage = window.localStorage, onError) {
   try {
     const remote = await request('GET')
     let result
-    try { result = reconcileSharedRecords(storage, remote.records || {}) }
+    const progress = { applied:[], blockedLocal:[] }
+    const records = remote.records || {}
+    try { result = reconcile(storage, records, new Map(), progress) }
     catch (error) {
       if (!isSharedStorageQuotaError(error)) throw error
       // Keep all originals if durable recovery storage is unavailable.
-      await archiveLocalRecoveryCopies(storage, SHARED_STATE_KEYS)
-      result = reconcileSharedRecords(storage, remote.records || {})
+      const previousMeta = storage.getItem(META_KEY)
+      const meta = readMeta(storage)
+      const snapshot = new Map(SHARED_STATE_KEYS.map(key => [key, readCachedRecord(storage, key)]))
+      const archived = new Map()
+      try {
+        await archiveLocalRecoveryCopies(storage, SHARED_STATE_KEYS)
+        // A new backup can itself exceed quota. Commit it directly to IndexedDB.
+        for (const [key, value] of snapshot) {
+          const incoming = records[key]?.value
+          if (value == null || value === incoming) continue
+          if (typeof incoming === 'string' && meta[key]?.hash === hashValue(value)) continue
+          await archiveRecoveryCopy(key + '_local_backup_before_cloud', value)
+          archived.set(key, value)
+        }
+      } catch (cause) { throw storageCapacityError(cause) }
+      if (storage.getItem(META_KEY) !== previousMeta ||
+          [...snapshot].some(([key, value]) => readCachedRecord(storage, key) !== value)) {
+        throw new Error('Household data changed during storage recovery. Sync will retry with fresh records.')
+      }
+      result = reconcile(storage, records, archived, progress)
     }
     dispatchRemoteChange(result.applied)
     const rejected = []
@@ -595,7 +624,7 @@ export function installSharedStateWriteThrough({ storage = window.localStorage, 
     if (this !== storage || suppressWriteThrough || !SHARED_STATE_KEY_SET.has(normalizedKey)) {
       return original.call(this, key, value)
     }
-    if (storage.getItem(normalizedKey) === String(value)) return undefined
+    if (readCachedRecord(storage, normalizedKey) === String(value)) return undefined
     const error = new Error('This household record requires reviewed Action Mode so the change is audited and can be safely undone.')
     error.status = 403
     error.code = 'ACTION_REVIEW_REQUIRED'
