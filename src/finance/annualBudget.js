@@ -1,3 +1,4 @@
+import {prepareBudgetActuals} from './budgetAccountingCategories.js'
 import {meetingBudgetActual} from './meetingBudgetActual.js'
 
 const empty=()=>Array(12).fill(0)
@@ -6,12 +7,14 @@ const compare=(a,b)=>a.label.localeCompare(b.label,'en',{numeric:true,sensitivit
 
 export function annualBudget(data,year,asOf){
   const byCategory=new Map()
+  const prepared={actuals:prepareBudgetActuals(data)}
   for(let i=0;i<12;i++){
     const month=year+'-'+String(i+1).padStart(2,'0')
-    for(const row of meetingBudgetActual(data,month,asOf).rows){
+    for(const row of meetingBudgetActual(data,month,asOf,prepared).rows){
       if(row.budget==null)continue
       const id=row.direction+':'+row.category
-      if(!byCategory.has(id))byCategory.set(id,{id,label:row.category,direction:row.direction,values:empty()})
+      if(!byCategory.has(id))byCategory.set(id,{id,label:row.category,direction:row.direction,values:empty(),items:Array(12).fill(null)})
+      byCategory.get(id).items[i]=row.items||[]
       byCategory.get(id).values[i]+=Math.round(row.budget*100)
     }
   }

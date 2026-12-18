@@ -19,3 +19,30 @@ test('annual grid combines member categories, reviewed targets and scheduled occ
  assert.equal(net[11],200810)
  assert.equal(net[10],0)
 })
+
+test('annual and monthly budgets use specific Accounting names even without a categorized bank charge',async()=>{
+ const {meetingBudgetActual}=await import('./meetingBudgetActual.js')
+ const data={accounts:[{id:'a',plaidAccountId:'bank'}],accountingCategories:['Insurance','Homeowner’s Insurance','Natural Gas'],
+ scheduled:[
+ {id:'home',name:"Homeowner's Insurance",type:'expense',acct:'a',cat:'Housing',start:'2026-12-14',freq:'once',amount:3219.68},
+ {id:'gas',name:'Utility Natural Gas',type:'expense',acct:'a',cat:'Utilities',start:'2026-12-07',freq:'monthly',amount:168.93}
+ ]}
+ const annual=annualBudget(data,2026,'2026-12-18').sections[1]
+ const month=meetingBudgetActual(data,'2026-12','2026-12-18')
+ const home=annual.rows.find(r=>r.label==='Homeowner’s Insurance')
+ assert.equal(home.values[11],321968)
+ assert.equal(home.items[11][0].name,data.scheduled[0].name)
+ assert.equal(home.items[0],null)
+ assert.equal(annual.values[11],338861)
+ assert.equal(month.rows.find(r=>r.category===home.label).budget,3219.68)
+ assert.equal(annualBudget(data,2027,'2026-12-18').sections[1].values[3],16893)
+})
+
+test('member payroll selects only an unambiguous Accounting income category',()=>{
+ const data={accounts:[{id:'a'}],accountingCategories:['AB - Old Castle Income','CD - Old Castle Income','Income'],
+ scheduled:[{id:'pay',name:'AB CRH Oldcastle Income',type:'income',acct:'a',cat:'Income',start:'2026-12-04',freq:'weekly',amount:500}]}
+ const row=annualBudget(data,2026,'2026-12-18').sections[0].rows[0]
+ assert.equal(row.label,'AB - Old Castle Income')
+ assert.equal(row.values[11],200000)
+ assert.equal(row.items[11][0].count,4)
+})

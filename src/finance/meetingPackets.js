@@ -95,6 +95,10 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
       if(validNumber(target))row.budget+=Number(target)
       else if(useForecastTargets&&occurrences.length)row.budget+=forecast
       else {row.missingTargets++;continue}
+      if(useForecastTargets){
+        row.items??=[]
+        row.items.push({name:line.name,amount:validNumber(target)?Number(target):forecast,count:occurrences.length,reviewed:validNumber(target)})
+      }
       row.hasTarget=true
     }
     categories.set(category,row)
