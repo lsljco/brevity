@@ -1,5 +1,7 @@
 import {Fragment,useState} from 'react'
-import {criteriaForSavedRule,describeRuleCriteria} from './ruleCriteria.js'
+import {applyTransactionRules} from './transactionRules.js'
+import {storedCategoryCatalog} from './categoryCatalog.js'
+import {bothDirectionsCriteria,criteriaForSavedRule,describeRuleCriteria} from './ruleCriteria.js'
 import './RulesTable.css'
 
 const columns=[['name','Rule name'],['category','Record as'],['details','Details'],['account','Associated accounts'],['applies','Apply to']]
@@ -23,7 +25,7 @@ function describe(rule,accounts,vendors){
     applies:direction==='income'?'Deposits':direction==='expense'?'Withdrawals':mixed&&directions.size?'See details':'Both'}
 }
 
-export default function RulesTable({rules,accounts=[],vendors=[],readOnly,onOpen,onOrder}){
+export default function RulesTable({rules,actuals=[],overrides={},onExpand,accounts=[],vendors=[],readOnly,onOpen,onOrder}){
   const [query,search]=useState('')
   const [field,setField]=useState('')
   const [sort,setSort]=useState({key:'name',ascending:true})
@@ -47,6 +49,33 @@ export default function RulesTable({rules,accounts=[],vendors=[],readOnly,onOpen
   if(!draft)rows.sort((a,b)=>(collator.compare(a[sort.key],b[sort.key])||collator.compare(a.name,b.name))*(sort.ascending?1:-1))
   const all=rows.length>0&&rows.every(x=>selected.includes(x.rule.id))
   const picked=order.filter(r=>selected.includes(r.id))
+  const [preview,setPreview]=useState(null)
+  function previewExpansion(){
+    setError('')
+    const updates=[],skipped=[]
+    const next=rules.map(rule=>{
+      try{
+        const criteria=bothDirectionsCriteria(rule)
+        if(JSON.stringify(criteria)===JSON.stringify(criteriaForSavedRule(rule)))return rule
+        updates.push({id:rule.id,criteria})
+        return {...rule,criteria}
+      }catch{skipped.push(rule.name);return rule}
+    })
+    const catalog=storedCategoryCatalog()
+    const changes=[]
+    for(const tx of actuals){
+      if(tx.pending||overrides[tx.id]?._deleted)continue
+      const before=applyTransactionRules(tx,rules,accounts,catalog)
+      const after=applyTransactionRules(tx,next,accounts,catalog)
+      const label=row=>[overrides[tx.id]?.category||row.category||'Uncategorized',vendors.find(v=>v.id===row._ruleVendorId)?.name].filter(Boolean).join(' · ')
+      if(label(before)!==label(after))changes.push([tx.date,tx.merchant_name||tx.name,label(before)+' → '+label(after)].join(' · '))
+    }
+    setPreview({updates,skipped,changes,base:JSON.stringify(rules)})
+  }
+  async function expand(){
+    setBusy(true);setError('')
+    try{if(await onExpand(preview.updates))setPreview(null)}catch(e){setError(e.message)}finally{setBusy(false)}
+  }
   function begin(){
     search('');setMenu(null);setError('')
     setDraft({base:JSON.stringify(live.map(r=>r.id)),rows:live})
@@ -66,9 +95,18 @@ export default function RulesTable({rules,accounts=[],vendors=[],readOnly,onOpen
       <h2>Transaction Rules <small>{rows.length}</small></h2>
       {!readOnly&&(draft?<><button disabled={busy} onClick={()=>{setDraft(null);setError('')}}>Cancel</button>
         <button className="rt-primary" disabled={busy||changed||order.every((r,i)=>r.id===live[i].id)} onClick={save}>Review order</button></>:<>
+        {onExpand&&<button disabled={busy||!rules.length} onClick={previewExpansion}>Update all rules</button>}
         <button disabled={rules.length<2} onClick={begin}>⠿ Change Order</button>
         <button className="rt-primary" onClick={()=>onOpen({fromTable:true})}>+ New Rule</button></>)}
     </div>
+    {preview&&!draft&&<div>
+      <strong>{preview.updates.length} rules to update · {preview.changes.length} posted category or vendor changes</strong>
+      <p>Use Contains for exact merchant and statement matches and allow deposits and withdrawals. Short names may match inside longer names. Account, amount, history and priority settings stay in place.</p>
+      {preview.skipped.length>0&&<p>Review separately · {preview.skipped.join(', ')}</p>}
+      <details><summary>Preview posted activity</summary>{preview.changes.map((line,i)=><p key={i}>{line}</p>)}</details>
+      <button disabled={busy||!preview.updates.length||preview.base!==JSON.stringify(rules)} onClick={expand}>Review rule updates</button>
+      <button disabled={busy} onClick={()=>setPreview(null)}>Cancel</button>
+    </div>}
     <div className="rt-tools">
       <span>{draft?'Rules at the top have the highest priority.':'Sort any column without changing priority.'}</span>
       {!draft&&<div className="rt-search">
