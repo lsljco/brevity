@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {normalizeRuleCriteria,describeRuleCriteria} from './ruleCriteria.js'
+import {bothDirectionsCriteria,normalizeRuleCriteria,describeRuleCriteria} from './ruleCriteria.js'
 import {transactionMatchesRule,applyTransactionRules} from './transactionRules.js'
 import {vendorForExpense,VENDOR_RESOURCE} from './vendorModel.js'
 import {normalizeActionProposal} from '../../netlify/lib/assistant-action-contract.mjs'
@@ -86,4 +86,22 @@ test('rule update validates vendor access and rejects stale versions',async()=>{
  assert.equal(prepared.prepared[0].after[0].actions.assignVendor.value,'v1')
  vendors=[];await assert.rejects(()=>prepareRecordOperations(args),/available vendor/)
  version=3;await assert.rejects(()=>prepareRecordOperations(args),/changed|version|refresh/i)
+})
+
+test('bulk matching keeps scope, actions and grouped amount limits for deposits and withdrawals',()=>{
+ const exact={field:'merchantName',operator:'exactly',value:'Shop',join:'and'}
+ const dir={field:'direction',operator:'equals',value:'expense',join:'and'}
+ const prior={id:'store',criteria:[exact,dir,amount(50),{...dir,join:'or'},text('alternate')],conditions:{accounts:{on:true,value:'bank'}},actions:{updateCategory:{on:true,value:'Shopping'}}}
+ const criteria=bothDirectionsCriteria(prior)
+ const input={operations:[{type:'transaction.rule.update',targetId:'store',payload:{criteria}}]}
+ const op=normalizeActionProposal(input,{member:'Larry',role:'admin'}).operations[0]
+ const [updated]=applyRecordOperation([prior],op).after
+ assert.deepEqual(updated,{...prior,criteria})
+ assert.equal(criteria[2].join,'or')
+ for(const n of [51,-51])assert.equal(transactionMatchesRule({merchant_name:'My Shop',amount:n,accountId:'bank'},updated),true)
+ assert.equal(transactionMatchesRule({merchant_name:'My Shop',amount:20,accountId:'bank'},updated),false)
+ assert.equal(transactionMatchesRule({merchant_name:'My Shop',amount:51,accountId:'other'},updated),false)
+ assert.throws(()=>bothDirectionsCriteria({criteria:[dir]}))
+ assert.throws(()=>applyRecordOperation([prior],{...op,payload:{criteria:[text('other')]}}))
+ assert.deepEqual(bothDirectionsCriteria(updated),criteria)
 })
