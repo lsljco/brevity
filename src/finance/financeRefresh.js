@@ -1,3 +1,4 @@
+import { readCachedRecord } from '../household/bankCache.js'
 import { loadFinanceData, migrateFinanceData } from './financeData.js'
 import { persistSharedSourceImport } from '../household/sharedState.js'
 
@@ -278,7 +279,7 @@ export function mergePlaidTransactionSnapshots(cached = [], fresh = [], syncErro
 
 function cachedPlaidTransactions(storage) {
   try {
-    const parsed = JSON.parse(storage.getItem(PLAID_ACTUALS_KEY) || '[]')
+    const parsed = JSON.parse(readCachedRecord(storage, PLAID_ACTUALS_KEY) || '[]')
     return Array.isArray(parsed) ? parsed : []
   } catch {
     return []
