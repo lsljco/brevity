@@ -60,3 +60,18 @@ test('cash forecast matches use the accounting category for both sides of the co
  assert.equal(model.transactions[0].reportCategory,loan.category)
  assert.equal(plan.cat,'Debt')
 })
+
+test('unique same-day service debit follows the dashboard without rewriting source activity',()=>{
+ const accounts=[{id:'a',type:'checking',plaidType:'depository',plaidSubtype:'checking',plaidAccountId:'bank'}]
+ const scheduled=[{id:'home',type:'expense',acct:'a',name:"Homeowner's Insurance",cat:'Housing',amount:3219.68,freq:'once',start:'2026-12-14'}]
+ const debit={id:'bill',accountId:'bank',name:'Travelers Insurance',date:'2026-12-14',amount:3219.68,category:'Uncategorized'}
+ const compare=actuals=>meetingBudgetActual({accounts,scheduled,accountingCategories:['Homeowner’s Insurance'],actuals},'2026-12','2026-12-18')
+ const result=compare([debit])
+ assert.equal(result.rows.find(r=>r.category==='Homeowner’s Insurance').remaining,0)
+ assert.equal(result.rows.find(r=>r.category==='Homeowner’s Insurance').posted,3219.68)
+ assert.equal(result.unclassified.length,0)
+ assert.equal(debit.category,'Uncategorized')
+ assert.equal(compare([debit,{...debit,id:'duplicate'}]).unclassified.length,2)
+ assert.equal(compare([{...debit,name:'Auto Insurance'}]).unclassified.length,1)
+ assert.equal(compare([{...debit,category:'Other'}]).transactions[0].reportCategory,'Other')
+})
