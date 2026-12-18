@@ -17,7 +17,7 @@ function sameService(plan, transaction) {
  return /\blife\s*time fitness\b/.test(title) && /\blife\s*time\b/.test(merchant)
 }
 
-function matchForecastActivity({accounts,scheduled,actuals,from,end,today}){
+export function matchForecastActivity({accounts,scheduled,actuals,from,end,today}){
  const links=buildUniquePlaidAccountMap(accounts),days=(a,b)=>Math.ceil((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000)
  const scoped=[...new Map(actuals.filter(t=>t.id&&links[t.accountId]&&!t._deleted&&Number.isFinite(Number(t.amount))&&t.date<=today).map(t=>[t.id,t])).values()],superseded=new Set(scoped.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean)),bank=scoped.filter(t=>!superseded.has(t.id)&&!isTransferTransaction(t)),plans=scheduled.filter(t=>!isTransferTransaction(t))
  const forecast=buildOutstandingCashForecast(accounts,plans,scoped,{today,days:Math.max(1,days(end,today)+7),pastDays:Math.max(14,days(today,from)+7),reconcile:true})
@@ -30,7 +30,7 @@ function matchForecastActivity({accounts,scheduled,actuals,from,end,today}){
      }
    }
  }
- const serviceMatches = new Set()
+ const serviceMatches = new Set(),servicePlans=new Map()
  for (const [date,point] of forecast) {
    if (date < from || date >= today || date > end) continue
    const expenses = (point.realization || []).filter(r => r.delta < 0)
@@ -44,9 +44,10 @@ function matchForecastActivity({accounts,scheduled,actuals,from,end,today}){
      if (!sameService(plan,matches[0])) continue
      budgetedIds.add(matches[0].id)
      serviceMatches.add(r)
+     servicePlans.set(matches[0].id,plan.id)
    }
  }
- return {forecast,bank,budgetedIds,serviceMatches}
+ return {forecast,bank,budgetedIds,serviceMatches,servicePlans}
 }
 
 // Match against all bank activity, even when search or pagination hides a competing debit.
