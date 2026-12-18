@@ -109,3 +109,12 @@ test('bulk matching keeps scope, actions and grouped amount limits for deposits 
  assert.throws(()=>applyRecordOperation([prior],{...op,payload:{criteria:[text('other')]}}))
  assert.deepEqual(bothDirectionsCriteria(updated),criteria)
 })
+
+test('prepared rules retain their original criteria when a draft changes',async()=>{
+ const {prepareRuleForMatching}=await import('./ruleCriteria.js')
+ const draft=rule([text('Store')])
+ const prepared=prepareRuleForMatching(draft)
+ draft.criteria[0].value='Other'
+ assert.equal(transactionMatchesRule({name:'Store'},prepared),true)
+ assert.equal(transactionMatchesRule({name:'Store'},draft),false)
+})
