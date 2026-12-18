@@ -1,5 +1,5 @@
 import {merchantContext,merchantSuggestion} from './merchantSuggestions.js'
-import {transactionMatchesRule} from './transactionRules.js'
+import {applyTransactionRules,hasMatchingCategoryRule,transactionMatchesRule} from './transactionRules.js'
 import {storedCategoryCatalog} from './categoryCatalog.js'
 import {criteriaForSavedRule,describeRuleCriteria} from './ruleCriteria.js'
 import {isTransferTransaction} from './reportingData.js'
@@ -13,13 +13,42 @@ const direction=tx=>Number(tx.amount)<0?'income':'expense'
 const source=tx=>tx.originalStatement||tx.original_description||tx.name||''
 const fingerprint=value=>JSON.stringify(value)
 
+// Pair only unique posted bank transfers. Never copy a category across accounts.
+function transferPairs(posted,accounts,overrides){
+ const groups=new Map(),pairs=new Map()
+ const accountKey=t=>t.accountId||t.acct
+ const account=t=>accounts.find(a=>a.id===accountKey(t)||a.plaidAccountId===accountKey(t))
+ for(const t of posted){
+  const statement=source(t).trim().toLowerCase().replace(/\s+/g,' ')
+  if(!t.date||!accountKey(t)||!isTransferTransaction(t)||!/^olb transfer from \*\d+ to \*\d+\b/.test(statement))continue
+  const key=JSON.stringify([t.date,statement,Math.abs(Number(t.amount))])
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(t)
+ }
+ for(const rows of groups.values()){
+  if(rows.length!==2)continue
+  const [a,b]=rows
+  if(direction(a)===direction(b)||(account(a)?.id||accountKey(a))===(account(b)?.id||accountKey(b)))continue
+  if(rows.some(t=>t._deleted||overrides[t.id]?._deleted||overrides[t.id]?.category))continue
+  pairs.set(a,b)
+  pairs.set(b,a)
+ }
+ return pairs
+}
+
 // Only identity evidence can suggest a category. Equal amounts alone never do.
 export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accounts=[],overrides={},establishedCategories=[],directory={vendors:[],links:{}}}){
  const posted=transactions.filter(t=>!t.pending&&Number.isFinite(Number(t.amount))&&Number(t.amount)!==0)
  const vendors=(directory?.vendors||[]).filter(v=>!v.archived)
  const plans=planned.filter(p=>['income','expense'].includes(p.type)&&category(p)&&!p.deleted&&!p._deleted)
  const knownCategories=new Set([...plans.map(category),...establishedCategories].map(norm).filter(v=>v&&v!=='uncategorized'))
- const suggestions=new Map(),unresolved=[]
+ const suggestions=new Map(),unresolved=[],counterparts=[]
+ const pairs=transferPairs(posted,accounts,overrides)
+ const applied=new Map()
+ const effective=t=>{
+  if(!applied.has(t))applied.set(t,applyTransactionRules(t,rules,accounts,catalog))
+  return applied.get(t)
+ }
  // Read the catalog once per report, not once per transaction/rule pair.
  const catalog=storedCategoryCatalog()
  const historicalRules=rules.map(rule=>({rule,matcher:{...rule,applyToExisting:true}}))
@@ -48,6 +77,10 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
   const insight=merchantSuggestion(tx,context)
   if(tx.pending&&!insight)continue
   if(overrides[tx.id]?._deleted||overrides[tx.id]?.category&&overrides[tx.id].category!=='Uncategorized')continue
+  if(!tx.pending){
+   const result=effective(tx)
+   if(result._deleted||hasMatchingCategoryRule(result))continue
+  }
   const postedTx=tx.pending?{...tx,pending:false}:tx
   const matching=historicalRules.filter(({matcher})=>transactionMatchesRule(postedTx,matcher,accounts,catalog))
   // Preserve explicit existing rule precedence. Never create a competing rule.
@@ -65,6 +98,11 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
    const id=`existing:${rule.id}`
    if(!suggestions.has(id))suggestions.set(id,{id,ruleId:rule.id,title:rule.name,criteria,category:value,vendorId:suggestedVendor,...(exactMerchant?{vendorName:insight.vendorName}:{}),accountId:rule.conditions?.accounts?.on?rule.conditions.accounts.value:'',createdDate:rule.createdDate,reason:'Reuse your existing category rule, complete its vendor assignment, and include matching past posted transactions.',transactions:[],evidence:fingerprint(rule)})
    suggestions.get(id).transactions.push(tx);continue
+  }
+  const other=pairs.get(tx)
+  if(other&&hasMatchingCategoryRule(effective(other))&&!effective(other)._deleted){
+   counterparts.push({transaction:tx,other,category:effective(other).category})
+   continue
   }
   const assigned=vendorForExpense(directory,'posted',tx)
   let candidatePlans=plans.filter(p=>{
@@ -112,7 +150,7 @@ export function buildRuleSuggestions({planned=[],transactions=[],rules=[],accoun
   for(const transaction of row.transactions)unresolved.push({transaction,reason:'Outside the scope of a saved rule. To change coverage, edit the rule under Categorization rules. '+details})
   suggestions.delete(id)
  }
- return {suggestions:[...suggestions.values()],unresolved:unresolved.map(row=>({...row,category:knownCategories.has(norm(row.transaction.category||row.transaction.cat))?(row.transaction.category||row.transaction.cat):'Uncategorized'})),postedCount:posted.length}
+ return {counterparts,suggestions:[...suggestions.values()],unresolved:unresolved.map(row=>({...row,category:knownCategories.has(norm(row.transaction.category||row.transaction.cat))?(row.transaction.category||row.transaction.cat):'Uncategorized'})),postedCount:posted.length}
 }
 export function suggestionOperation(row,today){
 
