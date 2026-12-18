@@ -1,5 +1,5 @@
 import {resolveCategory,storedCategoryCatalog} from './categoryCatalog.js'
-import {buildOutstandingCashForecast} from './outstandingCashForecast.js'
+import {matchForecastActivity} from './dashboardMonthOutlook.js'
 import {isTransferTransaction} from './reportingData.js'
 
 const words=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
@@ -18,7 +18,8 @@ export function accountingBudgetSources(data,through,actuals=prepareBudgetActual
  const historyStart=new Date(Date.parse(through+'T12:00:00Z')-69*86400000).toISOString().slice(0,10)
  const history=actuals.filter(tx=>tx.id&&!tx.pending&&!tx._deleted&&tx.date>=historyStart&&tx.date<=through&&!isTransferTransaction(tx)&&tx.reportCategory!=='Uncategorized')
  const bank=new Map(history.map(tx=>[tx.id,tx]))
- const forecast=buildOutstandingCashForecast(data.accounts||[],scheduled,history,{today:through,days:7,pastDays:62,reconcile:true})
+ const from=new Date(Date.parse(through+'T12:00:00Z')-55*86400000).toISOString().slice(0,10)
+ const {forecast,servicePlans}=matchForecastActivity({accounts:data.accounts||[],scheduled,actuals:actuals.filter(t=>t.date>=historyStart),today:through,from,end:through})
  const matches=new Map()
  for(const point of forecast.values())for(const occurrence of point.realization||[]){
   for(const status of occurrence.statuses){
@@ -53,5 +54,12 @@ export function accountingBudgetSources(data,through,actuals=prepareBudgetActual
   const category=(broader?precise:matched)||exact||precise||assigned||(plan.type==='income'?'Income':'Uncategorized')
   return {...plan,cat:resolveCategory(category,catalog)}
  })
- return {scheduled:plans,actuals}
+ // Annotate only unresolved debits in the comparison. Keep the source ledger unchanged.
+ if(!servicePlans.size)return {scheduled:plans,actuals}
+ const labels=new Map(plans.map(plan=>[plan.id,plan.cat]))
+ return {scheduled:plans,actuals:actuals.map(tx=>{
+  if(!servicePlans.has(tx.id)||!/^uncategorized$|^unclassified$|^unknown$/i.test(tx.reportCategory))return tx
+  const label=labels.get(servicePlans.get(tx.id))
+  return label?{...tx,reportCategory:label}:tx
+ })}
 }
