@@ -711,7 +711,7 @@ export function normalizeActionOperation(input = {}) {
     if(!hasSnapshot&&!hasCadenceNote)throw new Error('Choose a supported Finance Meeting guidance field to update.')
   }
   if (type === 'transaction.rule.create' && ((!payload.criteria && !payload.matchText) || !payload.category || !isDate(payload.createdDate))) throw new Error('A future categorization rule requires match text, a category, and a YYYY-MM-DD start date.')
-  if(type==='transaction.rule.update'&&(!operation.targetId||!payload.criteria||!payload.category||!isDate(payload.createdDate)))throw Error('Editing a rule requires its exact id, criteria, category and start date.')
+  if(type==='transaction.rule.update'&&(!operation.targetId||!payload.criteria||(Object.keys(payload).length!==1&&(!payload.category||!isDate(payload.createdDate)))))throw Error('Editing a rule requires its exact id, criteria, category and start date.')
   if (type === 'transaction.rule.delete' && !operation.targetId) throw new Error('Removing a categorization rule requires its exact id.')
   if (type === 'budget.update') {
     if (!Number.isInteger(payload.month) || payload.month < 0 || payload.month > 11 || (payload.value === undefined && payload.amount === undefined)) throw new Error('A budget update requires a month from 0 through 11 and a numeric value.')

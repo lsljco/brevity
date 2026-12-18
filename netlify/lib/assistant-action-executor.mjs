@@ -1,3 +1,4 @@
+import {bothDirectionsCriteria} from '../../src/finance/ruleCriteria.js'
 import {deleteScenario} from '../../src/finance/scenarioDeletion.js'
 import {saveCategory} from '../../src/finance/categoryCatalog.js'
 import {validateStudio} from '../../src/finance/scenarioStudioModel.js'
@@ -347,7 +348,9 @@ export function applyRecordOperation(value, operation, createId = randomUUID, co
     const items=Array.isArray(value)?value:[]
     const prior=items.find(item=>item.id===operation.targetId)
     if(!prior)throw Error('That categorization rule no longer exists. Refresh Brevity and try again.')
-    const updated={...prior,name:payload.title||prior.name,createdDate:payload.createdDate,applyToExisting:payload.applyToExisting??Boolean(prior.applyToExisting),criteria:clone(payload.criteria),conditions:{accounts:payload.accountId===undefined?clone(prior.conditions?.accounts||{on:false,value:''}):{on:Boolean(payload.accountId),value:payload.accountId||''}},actions:{...prior.actions,updateCategory:{on:true,value:payload.category},...(payload.vendorId===undefined?{}:{assignVendor:{on:Boolean(payload.vendorId),value:payload.vendorId||''}})}}
+    const criteriaOnly=Object.keys(payload).length===1&&payload.criteria
+    if(criteriaOnly&&JSON.stringify(bothDirectionsCriteria(prior))!==JSON.stringify(payload.criteria))throw Error('Rules changed. Review the matching criteria again.')
+    const updated=criteriaOnly?{...prior,criteria:clone(payload.criteria)}:{...prior,name:payload.title||prior.name,createdDate:payload.createdDate,applyToExisting:payload.applyToExisting??Boolean(prior.applyToExisting),criteria:clone(payload.criteria),conditions:{accounts:payload.accountId===undefined?clone(prior.conditions?.accounts||{on:false,value:''}):{on:Boolean(payload.accountId),value:payload.accountId||''}},actions:{...prior.actions,updateCategory:{on:true,value:payload.category},...(payload.vendorId===undefined?{}:{assignVendor:{on:Boolean(payload.vendorId),value:payload.vendorId||''}})}}
     return {before,after:items.map(item=>item.id===operation.targetId?updated:item)}
   }
   if (operation.type === 'transaction.rule.reorder') {
