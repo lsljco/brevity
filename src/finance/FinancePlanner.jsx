@@ -1,3 +1,4 @@
+import { readCachedRecord } from '../household/bankCache.js'
 import SearchableInput from './SearchableInput.jsx'
 import {accountingCategoryOptions,mergeCategoryOptions,DEFAULT_TRANSACTION_CATEGORIES} from './categoryData.js'
 import {labelTransactionCategory,labelRuleCategories} from './categoryCatalog.js'
@@ -1246,7 +1247,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const [acctFilterOpen, setAcctFilterOpen] = useState(false)
   const [showActuals, setShowActuals] = useState(false)
   const [plaidActuals, setPlaidActuals] = useState(() => {
-    try { const v = localStorage.getItem('plaid_actuals_cache'); return v ? JSON.parse(v) : null } catch { return null }
+    try { const v = readCachedRecord(localStorage, 'plaid_actuals_cache'); return v ? JSON.parse(v) : null } catch { return null }
   })
   const [dailyBudget,setDailyBudget] = useState(loadBudget)
   const [actualsLoading, setActualsLoading] = useState(false)
@@ -1372,7 +1373,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
         setBalanceDataErrors(balance.errors)
       }
       if (keys.has('plaid_actuals_cache')) {
-        setPlaidActuals(loadSavedValue('plaid_actuals_cache', null))
+        setPlaidActuals(JSON.parse(readCachedRecord(localStorage, PLAID_ACTUALS_KEY) || 'null'))
         // The local freshness record belongs to the device snapshot that was
         // previously rendered. A remote household snapshot has no bound local
         // check receipt, so do not present the old timestamp as proof of it.
@@ -1900,7 +1901,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const reviewManualReconciliation = async selected => {
     if(readOnly)throw Error('Finance is read-only for this household member.')
     await syncSharedState(localStorage)
-    const current=loadData(),savedActuals=JSON.parse(localStorage.getItem(PLAID_ACTUALS_KEY)||'[]')
+    const current=loadData(),savedActuals=JSON.parse(readCachedRecord(localStorage, PLAID_ACTUALS_KEY)||'[]')
     const row=manualReconciliationRow({scheduled:current.transactions,actuals:savedActuals,accounts:current.accounts,planId:selected.plan.id,actualId:selected.actual.id,occurrenceDate:selected.occurrenceDate})
     if(JSON.stringify(row.evidence)!==JSON.stringify(selected.evidence))throw Error('The bank transaction or projection changed. Refresh and review the match again.')
     dataRef.current=current;setData(current);setPlaidActuals(savedActuals)
@@ -1912,7 +1913,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     // selected evidence again. This never rebases or applies an approved action.
     await syncSharedState(localStorage)
     const current = loadData()
-    const savedActuals = JSON.parse(localStorage.getItem(PLAID_ACTUALS_KEY) || '[]')
+    const savedActuals = JSON.parse(readCachedRecord(localStorage, PLAID_ACTUALS_KEY) || '[]')
     if (!Array.isArray(savedActuals)) throw new Error('Refresh Finance before reviewing bank matches.')
     dataRef.current = current
     setData(current)
@@ -1968,7 +1969,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     if (coverage.forecast.length) throw new Error('A matching Cash Forecast entry already exists. Review that entry first.')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today || !['monthly','biweekly','weekly','once'].includes(frequency)) throw new Error('Choose a valid future date and frequency.')
     // Refresh posted evidence before preparing a cash-plan proposal, including changes from other devices.
-    const freshActuals = JSON.parse(localStorage.getItem(PLAID_ACTUALS_KEY) || '[]')
+    const freshActuals = JSON.parse(readCachedRecord(localStorage, PLAID_ACTUALS_KEY) || '[]')
     const freshSuggestion = discoverRecurring(decorateVendorTransactions(freshActuals.map(tx => applyTransactionRules(tx,txRules,current.accounts)).map(tx => txOverrides[tx.id]?{...tx,...txOverrides[tx.id]}:tx),vendorDirectory,'posted'), {today,accountMap:plaidIdToLocal}).suggestions.find(row=>row.key===suggestion.key)
     if (!freshSuggestion || freshSuggestion.currentCount !== suggestion.currentCount || freshSuggestion.currentTotal !== suggestion.currentTotal) throw new Error('Posted activity changed. Refresh and review this suggestion again.')
     return reviewScheduledTransaction({name:suggestion.name,type:suggestion.direction,amount,acct:accountId,freq:frequency,start:date,end:'',cat:suggestion.category,vendorId:suggestion.vendorId,notes:`Reviewed recurring suggestion: seen in ${suggestion.monthsSeen} of 6 completed months. Estimated posting date.`})
@@ -2094,7 +2095,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   }
   const reviewRuleSuggestions = async selected => {
     await syncSharedState(localStorage)
-    const current=loadData(),actuals=JSON.parse(localStorage.getItem(PLAID_ACTUALS_KEY)||'[]'),currentRules=JSON.parse(localStorage.getItem('lslj_tx_rules_v1')||'[]')
+    const current=loadData(),actuals=JSON.parse(readCachedRecord(localStorage, PLAID_ACTUALS_KEY)||'[]'),currentRules=JSON.parse(localStorage.getItem('lslj_tx_rules_v1')||'[]')
     const directory=await vendorRequest()
     const fresh=buildRuleSuggestions({planned:current.transactions,transactions:actuals,rules:currentRules,overrides:JSON.parse(localStorage.getItem('lslj_tx_overrides_v1')||'{}'),establishedCategories:mergeCategoryOptions(DEFAULT_TRANSACTION_CATEGORIES,[...(current.categoryCatalog||[]).map(row=>row.name),...current.transactions.map(tx=>tx.cat||tx.category),...Object.values(loadBudget().categoryLimits||{}).map(row=>row.category)].filter(Boolean)),accounts:current.accounts,directory})
     for(const row of selected){
