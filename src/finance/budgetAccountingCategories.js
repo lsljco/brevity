@@ -4,12 +4,16 @@ import {isTransferTransaction} from './reportingData.js'
 
 const words=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 
-export function accountingBudgetSources(data,through){
+export function prepareBudgetActuals(data){
  const catalog=data.categoryCatalog||storedCategoryCatalog()
  const actuals=(data.actuals||[]).map(tx=>{
   const category=resolveCategory(tx.managementCategory||tx.category||tx.cat||'Uncategorized',catalog)
   return {...tx,reportCategory:category}
  })
+ return actuals
+}
+export function accountingBudgetSources(data,through,actuals=prepareBudgetActuals(data)){
+ const catalog=data.categoryCatalog||storedCategoryCatalog()
  const scheduled=data.scheduled||[]
  const historyStart=new Date(Date.parse(through+'T12:00:00Z')-69*86400000).toISOString().slice(0,10)
  const history=actuals.filter(tx=>tx.id&&!tx.pending&&!tx._deleted&&tx.date>=historyStart&&tx.date<=through&&!isTransferTransaction(tx)&&tx.reportCategory!=='Uncategorized')
@@ -24,13 +28,29 @@ export function accountingBudgetSources(data,through){
    matches.get(occurrence.id).add(tx.reportCategory)
   }
  }
- const categories=new Set([...catalog.filter(c=>c.enabled!==false).map(c=>c.name),...history.map(tx=>tx.reportCategory)])
+ const categories=new Set([...(data.accountingCategories||[]),...catalog.filter(c=>c.enabled!==false).map(c=>c.name),...history.map(tx=>tx.reportCategory)])
+ const normalized=new Map()
+ for(const category of categories){
+  const key=words(category)
+  if(key.length>=3&&!normalized.has(key))normalized.set(key,category)
+ }
  const plans=scheduled.map(plan=>{
   const candidates=matches.get(plan.id)
   const name=' '+words(plan.name)+' '
-  const labels=[...categories].filter(category=>words(category).length>=3&&name.includes(' '+words(category)+' '))
+  const exact=normalized.get(name.trim())
+  const labels=[...normalized].filter(([key])=>name.includes(' '+key+' ')).map(([,label])=>label)
   const specific=labels.filter(label=>!labels.some(other=>other!==label&&(' '+words(other)+' ').includes(' '+words(label)+' ')))
-  const category=candidates?.size===1?[...candidates][0]:specific.length===1?specific[0]:plan.cat||plan.category||(plan.type==='income'?'Income':'Uncategorized')
+  // Member income labels can contain spaces that the payroll description omits.
+  const member=plan.type==='income'&&name.trim().match(/^([a-z]{2}) /)?.[1]
+  const employer=value=>words(value).split(' ').slice(1).filter(w=>!['income','payroll','ap'].includes(w)).join('')
+  const incomeLabels=member?[...normalized].filter(([key])=>key.startsWith(member+' ')&&key.endsWith(' income')&&employer(key).length>=4&&employer(name).includes(employer(key))):[]
+  const income=incomeLabels.length===1?incomeLabels[0][1]:null
+  const matched=candidates?.size===1?[...candidates][0]:null
+  const assigned=resolveCategory(plan.cat||plan.category,catalog)
+  const precise=exact||income||(specific.length===1? specific[0]:null)
+  // A broad bank label such as Insurance must not erase an exact schedule name.
+  const broader=matched&&precise&&(' '+words(precise)+' ').includes(' '+words(matched)+' ')
+  const category=(broader?precise:matched)||exact||precise||assigned||(plan.type==='income'?'Income':'Uncategorized')
   return {...plan,cat:resolveCategory(category,catalog)}
  })
  return {scheduled:plans,actuals}
