@@ -40,8 +40,18 @@ function matches(transaction,c,accounts,catalog){
  }
  return c.operator==='exactly'?source===value:c.operator==='starts'?source.startsWith(value):source.includes(value)
 }
+// Only cache immutable copies, never a rule draft that can still be edited.
+const preparedCriteria=new WeakSet()
+export function prepareRuleForMatching(rule){
+ if(!rule.criteria)return rule
+ try{
+  const criteria=Object.freeze(normalizeRuleCriteria(rule.criteria).map(c=>Object.freeze(c)))
+  preparedCriteria.add(criteria)
+  return {...rule,criteria}
+ }catch{return rule}
+}
 export function matchesRuleCriteria(transaction,criteria,accounts=[],catalog=storedCategoryCatalog()){
- let normalized;try{normalized=normalizeRuleCriteria(criteria)}catch{return false}
+ let normalized;try{normalized=preparedCriteria.has(criteria)?criteria:normalizeRuleCriteria(criteria)}catch{return false}
  let group=true,any=false
  for(const c of normalized){if(c.join==='or'){any=any||group;group=true}group=matches(transaction,c,accounts,catalog)&&group}
  return any||group
