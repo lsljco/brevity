@@ -5,6 +5,12 @@ const contributors={NS:'Nyla',LJ:'Larry',LS:'Lorenzo',TS:'Terica',JS:'Javin'}
 const ignored=new Set(['income','transfer','payroll','salary','deposit','payment','credit','debit','funds','direct','bank','checking','savings','account','pending','telephone','online','monthly','weekly','family','household','severance'])
 const words=text=>normalizeMerchantName({name:String(text||'').replace(/(\d)([a-z])/ig,'$1 $2').replace(/['’]s\b/g,'')}).split(' ').filter(Boolean)
 export const bankDescriptions=actual=>[actual.name,actual.merchant_name,actual.originalStatement,actual.original_description].filter(Boolean)
+// Keep policy types distinct even when several premiums share one carrier.
+export function policyCategory(title){
+ const name=String(title||'').toLowerCase().replace(/['’]/g,'').replace(/[^a-z0-9]+/g,' ').trim()
+ const match=name.match(/^(?:travelers? )?(homeowners?|home|umbrella|auto)(?: insurance(?: policy)?| policy)$/)
+ return match ? (match[1].startsWith('home')?'Home':match[1]==='auto'?'Auto':'Umbrella')+' Insurance' : null
+}
 // Match creditor identity inside bank memo wrappers, never amount alone or a
 // generic budget category. Keep this narrower than user-reviewed reconciliation.
 export function expenseSourceMatches(plan,actual){

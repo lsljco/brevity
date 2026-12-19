@@ -136,3 +136,17 @@ test('rule acceptance and forecast coverage are independent',()=>{
  assert.equal(acceptedByRule(conflict),false)
  assert.equal(build({...opts,actuals:[conflict]}).rows[0].classification,'review')
 })
+
+import {buildOutstandingCashForecast} from './outstandingCashForecast.js'
+test('separate home, umbrella and auto premiums for one carrier by Accounting category',()=>{
+ const names=["Homeowner’s Insurance","Traveler's Umbrella Policy","Traveler's Auto Insurance"]
+ const accountingCategories=['Home Insurance','Umbrella Insurance','Auto Insurance',"Homeowner's Insurance",'Insurance']
+ const scheduled=names.map((name,i)=>({...plan,name,id:'premium'+i,cat:'Housing',freq:'once',start:'2026-10-14',amount:[3219.68,90.41,381.17][i]}))
+ const actuals=accountingCategories.slice(0,3).map((category,i)=>tx('paid'+i,'2026-10-14',[3219.68,90.59,381.17][i],category,{name:'Travelers Insurance',_categoryResolved:true,_categorySource:'reviewed'}))
+ const report=build({scheduled,accountingCategories,actuals,budget:{}})
+ assert.deepEqual(report.rows.map(r=>r.budget),[3219.68,90.41,381.17])
+ assert.deepEqual(report.totals,{over:0.18,review:0,unbudgeted:0})
+ const remaining=patch=>buildOutstandingCashForecast(accounts,[scheduled[0]],[{...actuals[0],...patch}],{today:'2026-10-14',days:1,pastDays:2,reconcile:true}).get('2026-10-14').remainingDelta
+ assert.equal(remaining({}),0)
+ for(const patch of [{category:'Auto Insurance'},{amount:381.17},{date:'2026-10-13'}])assert.equal(remaining(patch),-3219.68)
+})

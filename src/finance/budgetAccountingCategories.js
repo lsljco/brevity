@@ -1,3 +1,4 @@
+import {policyCategory} from './cashSourceIdentity.js'
 import {resolveCategory,storedCategoryCatalog} from './categoryCatalog.js'
 import {matchForecastActivity} from './dashboardMonthOutlook.js'
 import {isTransferTransaction} from './reportingData.js'
@@ -51,7 +52,9 @@ export function accountingBudgetSources(data,through,actuals=prepareBudgetActual
   const precise=exact||income||(specific.length===1? specific[0]:null)
   // A broad bank label such as Insurance must not erase an exact schedule name.
   const broader=matched&&precise&&(' '+words(precise)+' ').includes(' '+words(matched)+' ')
-  const category=(broader?precise:matched)||exact||precise||assigned||(plan.type==='income'?'Income':'Uncategorized')
+  const policy=plan.type==='expense'&&policyCategory(plan.name)
+  const policyLabel=policy&&normalized.get(words(policy))
+  const category=policyLabel||(broader?precise:matched)||exact||precise||assigned||(plan.type==='income'?'Income':'Uncategorized')
   return {...plan,cat:resolveCategory(category,catalog)}
  })
  // Annotate only unresolved debits in the comparison. Keep the source ledger unchanged.
