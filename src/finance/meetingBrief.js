@@ -33,6 +33,8 @@ export function meetingBriefReport(p){
  const b=meetingBrief(p),section=(title,labels,rows)=>({title,columns:labels.map(label=>({label})),rows})
  return {title:`${p.label} meeting ${p.period.from} to ${p.period.to}`,meetingPacket:p,notes:[`Selected accounts: ${p.scope.map(a=>a.name).join(', ')||'None'}`,`Balance: ${p.sources.balanceDataStatus}; activity: ${p.sources.transactionFreshnessStatus}. Draft report.`,...(p.adjustments?.length?[`${p.adjustments.length} household adjustments; original values retained in source notes.`]:[])],sections:[
  section('Meeting brief',['Measure','Value','Context'],b.metrics.map(([l,v,n])=>[l,v??'Unavailable',n])),
+ ...(p.week?[section('Due this week',['Date','Payment','Account','Amount'],p.week.due.map(d=>[d.date,d.title,d.account,d.amount])),
+ section('Next 7 days',['Date','Projected close','Low point'],p.week.days.map(d=>[d.date,d.balance??'Unavailable',d.date===p.week.low?.date?'Lowest':'']))]:[]),
  section('Agenda',['Discussion','Minutes'],b.agenda),
  section('Commitments',['Action','Owner','Due','Status'],p.openActions.map(a=>[a.text,a.owner||'Owner needed',a.due||'Date needed',a.overdue?'Overdue':a.status||'Open'])),
  section('Spending',['Category','Posted expense','Monthly targets','Remaining target'],p.categoryBudget.map(x=>[x.category,x.posted??'Unavailable',x.budget??'Unavailable',x.remaining??'Unavailable'])),
