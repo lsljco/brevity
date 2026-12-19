@@ -1,5 +1,6 @@
 const { appendBalanceSnapshot, appendTransactionBalanceSnapshots } = require('../lib/finance-balance-history.cjs')
 const { getStore } = require('../lib/scoped-store.cjs')
+const { createHash } = require('node:crypto')
 const { isDeepStrictEqual } = require('node:util')
 const { readSession } = require('../lib/household-auth.cjs')
 const { verifyTransactionSyncReceipts, ackTransactionSyncBatch } = require('./storage')
@@ -485,6 +486,16 @@ exports.validateStagedTransactionBatches = validateStagedTransactionBatches
 exports.applyStagedTransactionBatches = applyStagedTransactionBatches
 exports.readHouseholdRecords = readHouseholdRecords
 
+// Conditional reads still authenticate and read strongly consistent records.
+// Include evidence and deletions, independent of concurrent blob completion order.
+function snapshotResponse(records, previous) {
+  const ordered = Object.keys(records).sort().map(key => [key, records[key]])
+  const snapshot = createHash('sha256').update(JSON.stringify([HOUSEHOLD_ID, ordered])).digest('hex')
+  const info = { householdId:HOUSEHOLD_ID, snapshot, serverTime:new Date().toISOString() }
+  return previous === snapshot ? { ...info, unchanged:true } : { ...info, records }
+}
+exports.snapshotResponse = snapshotResponse
+
 exports.handler = async event => {
   if (event.httpMethod === 'OPTIONS') return { statusCode:204, headers, body:'' }
   try {
@@ -494,7 +505,7 @@ exports.handler = async event => {
 
     if (event.httpMethod === 'GET') {
       const records = await readHouseholdRecords(dataStore)
-      return response(200, { householdId:HOUSEHOLD_ID, records, serverTime:new Date().toISOString() })
+      return response(200, snapshotResponse(records, event.headers?.['x-brevity-snapshot']))
     }
 
     if (event.httpMethod === 'PUT') {
