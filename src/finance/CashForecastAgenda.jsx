@@ -1,3 +1,5 @@
+import CashDayGroup from './CashDayGroup.jsx'
+import { cashDayGroups } from './cashDayGroups.js'
 import { useEffect, useId, useRef, useState } from 'react'
 import {forecastPlanPresentation} from './forecastPlanPresentation.js'
 import { fmtMoney } from './projection.js'
@@ -17,6 +19,7 @@ export function CashForecastIntro({ monthName, showBankActivity, error, freshnes
 }
 
 export default function CashForecastAgenda({
+  groupActions={},
   vendorOrder='',
   cells,
   projection,
@@ -34,6 +37,7 @@ export default function CashForecastAgenda({
   onSelectDay,
   onEditBalance,
 }) {
+  const [picked,setPicked] = useState('')
   const [showEarlier, setShowEarlier] = useState(false)
   const agendaRef = useRef(null)
   const pendingDetailFocusRef = useRef(false)
@@ -44,7 +48,7 @@ export default function CashForecastAgenda({
     .map(cell => {
       const key = `${cell.year}-${String(cell.month + 1).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`
       const point = projection.get(key)
-      const planned = orderRows((point?.txns || []).map(tx=>{const display=forecastPlanPresentation(tx,point);return {...tx,amount:display.matched?0:display.amount,forecastLabel:display.label}}))
+      const planned = orderRows((point?.txns || []).filter(tx=>!showBankActivity || !forecastPlanPresentation(tx,point).matched).map(tx=>{const display=forecastPlanPresentation(tx,point);return {...tx,amount:display.matched?0:display.amount,forecastLabel:display.label}}))
       const bank = orderRows(showBankActivity && key <= todayKey ? (actualsByDate?.[key] || []) : [])
       const postedBank = bank.filter(transaction => !transaction?.pending)
       const pendingBank = bank.filter(transaction => transaction?.pending)
@@ -68,7 +72,8 @@ export default function CashForecastAgenda({
 
   const includesToday = days.some(day => day.key === todayKey)
   const earlierCount = includesToday ? days.filter(day => day.key < todayKey).length : 0
-  const visibleDays = includesToday && !showEarlier ? days.filter(day => day.key >= todayKey || day.key === selectedDay) : days
+  const chosen = days.find(day=>day.key===picked)
+  const visibleDays = chosen ? [chosen] : includesToday && !showEarlier ? days.filter(day => day.key >= todayKey || day.key === selectedDay) : days
 
   useEffect(() => {
     if (!selectedDay || !pendingDetailFocusRef.current || typeof window === 'undefined') return undefined
@@ -98,10 +103,26 @@ export default function CashForecastAgenda({
 
   return (
     <div ref={agendaRef} className="finance-calendar-mobile-agenda" aria-label={`${monthName} cash forecast agenda`}>
-      {earlierCount > 0 && <div className="finance-calendar-earlier"><button type="button" aria-expanded={showEarlier} onClick={() => setShowEarlier(value => !value)}>{showEarlier ? 'Hide' : 'Show'} earlier days ({earlierCount})</button></div>}
+      <div className="cash-date-picker">
+        <div><strong>{monthName}</strong><button type="button" aria-pressed={!chosen} onClick={()=>{setPicked('');setShowEarlier(true);onSelectDay(null)}}>All days</button></div>
+        <div className="cash-dates">
+          {['Su','Mo','Tu','We','Th','Fr','Sa'].map(label=><span key={label}>{label}</span>)}
+          {cells.map(({year,month,day,cur},i)=>{
+            if(!cur)return <span key={i}/>
+            const date=year+'-'+String(month+1).padStart(2,'0')+'-'+String(day).padStart(2,'0')
+            const item=days.find(d=>d.key===date)
+            const amount=Number.isFinite(item?.balance)?fmtMoney(item.balance):'Balance unavailable'
+            return <button type="button" key={date} aria-pressed={chosen?.key===date} aria-current={date===todayKey?'date':undefined}
+              disabled={!item} aria-label={date+', '+amount} data-activity={Boolean(item?.planned.length||item?.bank.length)}
+              onClick={()=>{setPicked(date);onSelectDay(null)}}>{day}</button>
+          })}
+        </div>
+      </div>
+      {!chosen && earlierCount > 0 && <div className="finance-calendar-earlier"><button type="button" aria-expanded={showEarlier} onClick={() => setShowEarlier(value => !value)}>{showEarlier ? 'Hide' : 'Show'} earlier days ({earlierCount})</button></div>}
       {visibleDays.length > 0 ? visibleDays.map(day => {
         const plannedPreview = day.planned.map(tx => ({ label:(tx.forecastLabel||'') + (tx.vendorName && tx.vendorName !== 'Unassigned' ? `${tx.vendorName} · ${transactionDescription(tx)}` : transactionDescription(tx)), amount:Number(tx.amount || 0), direction:tx.type }))
-        const namedBankTransactions = day.bank.filter(transaction => transactionDescription(transaction))
+        const {groups,individual}=cashDayGroups(day.bank,day.planned.length)
+        const namedBankTransactions = individual.filter(transaction => transactionDescription(transaction))
         const bankPreview = namedBankTransactions.map(transaction => {
           const label = transactionDescription(transaction)
           const tags = [transaction?.pending ? 'Pending' : 'Posted', isTransferTransaction(transaction) ? 'Transfer' : ''].filter(Boolean)
@@ -175,8 +196,9 @@ export default function CashForecastAgenda({
                   </span>
                   <span className="finance-calendar-agenda-preview">
                     {day.pendingBankCount > 0 && <small>Pending authorizations {day.pendingNet >= 0 ? '+' : '−'}{fmtMoney(Math.abs(day.pendingNet))} · excluded from posted movement</small>}
+                    {groups.map(group=><CashDayGroup key={group.key} group={group} date={day.key} {...groupActions}/>)}
                     {bankPreview.map((label, index) => <small key={`${label}-${index}`}>{label}</small>)}
-                    {day.bank.length > bankPreview.length && <small>+{day.bank.length - bankPreview.length} more bank transactions</small>}
+                    {individual.length > bankPreview.length && <small>+{individual.length - bankPreview.length} more bank transactions</small>}
                   </span>
                 </span>
               )}
