@@ -25,10 +25,32 @@ export function expenseSourceMatches(plan,actual){
   return tokens.every(w=>bankWords.includes(w))
  })
 }
+// Only use an abbreviation as the employer when there is no longer source
+// name. Keep ordinary bank codes and pay labels out of the identity.
+const genericCodes=new Set(['ach','olb','pos','atm','eft','pmt','pay','net','tax','dep','usd','the','and','for','via','trf','xfr','wth'])
+export function abbreviatedEmployer(plan){
+ const tokens=words(plan.name).filter(w=>!ignored.has(w)&&!Object.values(contributors).some(n=>n.toLowerCase()===w))
+ if(tokens.some(w=>w.length>=4&&!/\d/.test(w)))return null
+ const codes=tokens.filter(w=>/^[a-z]{3}$/.test(w)&&!genericCodes.has(w))
+ return codes.length===1?codes[0]:null
+}
 export function incomeSourceMatches(plan,actual,{allowContributor=true}={}){
  if(plan.type!=='income'||Number(actual.amount)>=0)return false
  const owner=plan.owner||contributors[String(plan.name||'').match(/^([A-Z]{2})\b/)?.[1]]
  const planWords=words(plan.name).filter(w=>w.length>=4&&!/\d/.test(w)&&!ignored.has(w)&&!Object.values(contributors).some(n=>n.toLowerCase()===w))
+ const code=planWords.length?null:abbreviatedEmployer(plan)
+ if(code){
+  const initials=words(plan.name)[0]
+  const contributor=Object.hasOwn(contributors,initials?.toUpperCase())?initials:null
+  const descriptions=bankDescriptions(actual).map(words)
+  if(!withinCashMatchTolerance(plan,actual)||descriptions.some(parts=>parts.some(w=>['refund','reversal','chargeback'].includes(w))))return false
+  return descriptions.some(parts=>{
+   if(!parts.includes(code))return false
+   // Require the contributor and employer together in the same bank memo.
+   if(contributor)return parts.some((word,i)=>word===contributor&&parts[i+1]===code)
+   return parts.some(w=>w==='payroll'||w==='salary')
+  })
+ }
  return bankDescriptions(actual).some(description=>{
   const tokens=words(description), normalized=tokens.join(' ')
   if(/\b(refund|reversal)\b/.test(normalized))return false

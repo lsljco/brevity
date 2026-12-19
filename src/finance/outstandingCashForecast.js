@@ -1,4 +1,4 @@
-import {expenseSourceMatches,incomeSourceMatches,withinCashMatchTolerance} from './cashSourceIdentity.js'
+import {abbreviatedEmployer,expenseSourceMatches,incomeSourceMatches,withinCashMatchTolerance} from './cashSourceIdentity.js'
 import { isTransferTransaction } from './reportingData.js'
 import {applyBudgetAllowances} from './budgetAllowances.js'
 import { buildProjection, today0, toISO, parseISODate, addDays } from './projection.js'
@@ -25,7 +25,7 @@ const genericIncomeWords = new Set(['income','payroll','severance','salary','dep
 function genericPayrollMatch(plan, actual) {
   const words = normalizeMerchantName(plan).split(' ').filter(word => word.length >= 4 && !genericIncomeWords.has(word))
   const description = [actual.name, actual.originalStatement, actual.original_description].filter(Boolean).join(' ').toLowerCase()
-  return plan.type === 'income' && words.length === 0
+  return plan.type === 'income' && words.length === 0 && !abbreviatedEmployer(plan)
     && /\b(payroll|salary)\b/.test(description)
     && !/\b(transfer|refund|reversal)\b/.test(description)
 }
