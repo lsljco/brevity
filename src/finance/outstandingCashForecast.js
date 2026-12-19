@@ -1,4 +1,4 @@
-import {abbreviatedEmployer,expenseSourceMatches,incomeSourceMatches,withinCashMatchTolerance} from './cashSourceIdentity.js'
+import {policyCategory,abbreviatedEmployer,expenseSourceMatches,incomeSourceMatches,withinCashMatchTolerance} from './cashSourceIdentity.js'
 import { isTransferTransaction } from './reportingData.js'
 import {applyBudgetAllowances} from './budgetAllowances.js'
 import { buildProjection, today0, toISO, parseISODate, addDays } from './projection.js'
@@ -13,6 +13,8 @@ const categoryLabel = value => String(value || '').toLowerCase().replace(/['’]
 // identifies the policy. Require a specific title and the full scheduled debit.
 function matchesExpenseTitle(plan, actual) {
   if (plan.type !== 'expense' || isTransferTransaction(actual) || isTransferTransaction(plan)) return false
+  const policy=policyCategory(plan.name)
+  if(policy && policy===policyCategory(actual.category||actual.cat))return true
   const title = categoryLabel(plan.name)
   return title.includes(' ') && title === categoryLabel(actual.category || actual.cat)
 }
