@@ -1,4 +1,4 @@
-import {policyCategory,abbreviatedEmployer,expenseSourceMatches,incomeSourceMatches,withinCashMatchTolerance} from './cashSourceIdentity.js'
+import {transfersCrossingCashScope,mortgageFundingMatches,policyCategory,abbreviatedEmployer,expenseSourceMatches,incomeSourceMatches,withinCashMatchTolerance} from './cashSourceIdentity.js'
 import { isTransferTransaction } from './reportingData.js'
 import {applyBudgetAllowances} from './budgetAllowances.js'
 import { buildProjection, today0, toISO, parseISODate, addDays } from './projection.js'
@@ -76,7 +76,7 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
   const matches = (candidate, actual, exactDate) => {
     if (candidate.leg.acct !== accountMap[actual.accountId]) return false
     if (approvedReconciliationMatches(candidate.plan, actual, candidate.date, accountMap)) return true
-    if (candidate.plan.reconciliation) return false
+    if (candidate.plan.reconciliation || mortgageFundingMatches(candidate.plan,actual)) return false
     if (exactDate ? candidate.date !== actual.date : Math.abs(dayNumber(candidate.date) - dayNumber(actual.date)) > 7) return false
     if (Math.sign(candidate.leg.amount) !== Math.sign(cents(actual.amount))) return false
     // A unique same-day source identity can reconcile a different posted amount.
@@ -89,13 +89,7 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
     const expenseIdentity=expenseSourceMatches(candidate.plan,actual)&&withinCashMatchTolerance(candidate.plan,actual)
     return Boolean(name && (name === normalizeMerchantName(actual) || expenseIdentity || payrollIdentity || (exactDate&&incomeSourceMatches(candidate.plan,actual,{allowContributor:false}))))
   }
-  for (const exactDate of [true, false]) {
-   // Prefer exact amounts, then penny rounding, before wider source variances.
-   // Otherwise a small paycheck with the same employer can compete with a
-   // rounded large paycheck and prevent either occurrence from realizing.
-   // A corrected payroll credit must not compete with the original credit.
-   for (const amountPass of ['exact','rounding','variance']) {
-    const edges = candidates.filter(candidate => !assigned.has(candidate.key)).flatMap(candidate => bank.filter(actual => !used.has(actual.id) && (amountPass==='variance' || Math.abs(candidate.leg.amount-cents(actual.amount)) <= (amountPass==='rounding'?1:0)) && matches(candidate, actual, exactDate)).map(actual => ({ candidate, actual })))
+  const assignUniqueMatches = edges => {
     const perPlan = new Map(), perBank = new Map()
     for (const edge of edges) {
       perPlan.set(edge.candidate.key, (perPlan.get(edge.candidate.key) || 0) + 1)
@@ -106,7 +100,28 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
       assigned.set(candidate.key, actual)
       used.add(actual.id)
     }
+  }
+  for (const exactDate of [true, false]) {
+   // Prefer exact amounts, then penny rounding, before wider source variances.
+   // Otherwise a small paycheck with the same employer can compete with a
+   // rounded large paycheck and prevent either occurrence from realizing.
+   // A corrected payroll credit must not compete with the original credit.
+   for (const amountPass of ['exact','rounding','variance']) {
+    const edges = candidates.filter(candidate => !assigned.has(candidate.key)).flatMap(candidate => bank.filter(actual => !used.has(actual.id) && (amountPass==='variance' || Math.abs(candidate.leg.amount-cents(actual.amount)) <= (amountPass==='rounding'?1:0)) && matches(candidate, actual, exactDate)).map(actual => ({ candidate, actual })))
+    assignUniqueMatches(edges)
    }
+  }
+
+  // Match a named mortgage funding debit after trying ordinary bank payments.
+  // This reflects cash leaving the selected account, even while the transfer is pending.
+  const funding = transfersCrossingCashScope(accounts, bank)
+  if (funding.size > 0) {
+    const edges = candidates.filter(candidate=>!assigned.has(candidate.key)&&!candidate.plan.reconciliation&&candidate.plan.type==='expense')
+      .flatMap(candidate=>bank.filter(actual=>!used.has(actual.id)&&
+        candidate.leg.acct===accountMap[actual.accountId]&&candidate.leg.amount===cents(actual.amount)&&
+        Math.abs(dayNumber(candidate.date)-dayNumber(actual.date))<=1&&funding.has(actual.id)&&mortgageFundingMatches(candidate.plan,actual)
+      ).map(actual=>({candidate,actual})))
+    assignUniqueMatches(edges)
   }
   const reconcile = options.reconcile !== false
   const yesterday = toISO(addDays(parseISODate(today), -1))
