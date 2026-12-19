@@ -1,0 +1,274 @@
+/* Screen styles only. Use the available Finance pane, independent of sidebar state. */
+@media screen {
+  .finance-root[data-finance-view] {
+    container: finance / inline-size;
+    min-width: 0;
+    width: 100%;
+    color-scheme: dark;
+    --fin-ink: #f3efe7;
+    --fin-dim: #bcb7ad;
+    --fin-gold: #d6b77f;
+    --fin-line: rgba(215,192,150,.17);
+    --fin-panel: #191918;
+    --fin-band: #232321;
+    --muted: var(--fin-dim);
+    --brevity-muted: var(--fin-dim);
+    --fin-pad: clamp(14px,2vw,26px);
+  }
+  [data-finance-view] > :is(.finance-inner,.accounting-workspace,.scenario-page,.vendor-workspace,
+    .finance-meetings,.spending-workspace,.dash-body,.finance-bank-header,.finance-date-controls,.finance-vendor-controls) {
+    min-width: 0;
+    max-width: 100%;
+    position: relative;
+    z-index: 1;
+  }
+  [data-finance-view] > :is(.accounting-workspace,.scenario-page,.vendor-workspace,.finance-meetings,.spending-workspace) {
+    width: 100%;
+    padding-inline: var(--fin-pad);
+    padding-bottom: max(96px,env(safe-area-inset-bottom));
+  }
+  .finance-root[data-finance-view]:not([data-finance-view=budget]) > .finance-inner {
+    width: calc(100% - 2 * var(--fin-pad)) !important;
+    margin: 16px var(--fin-pad) 92px !important;
+    padding: clamp(12px,2cqi,24px) !important;
+    overflow: visible !important;
+  }
+  [data-finance-view] .finance-date-controls {padding-inline:var(--fin-pad)!important}
+  [data-finance-view] .finance-date-controls > div {margin-bottom:0!important}
+  [data-finance-view] :is(.finance-date-controls,.finance-export,.finance-export-options,.finance-vendor-controls,.finance-account-link-controls) > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  [data-finance-view] :is(.finance-export,.finance-export-options) {max-width:100%;min-width:0;flex-wrap:wrap}
+  [data-finance-view] .finance-bank-header {z-index:30}
+  [data-finance-view] .finance-workspace-heading {
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;
+    margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--fin-line);
+  }
+  [data-finance-view] .finance-workspace-heading > * {min-width:0;max-width:100%}
+  [data-finance-view] :is(.finance-workspace-heading,.spending-workspace,.scenario-header,.vendor-workspace,.debt-hero,
+    .accounting-workspace,.finance-calendar-intro,.fm-header) h1,
+  [data-finance-view] .dash-greeting {
+    font-family:var(--font-serif,Georgia,serif)!important;
+    font-size:clamp(29px,3.6cqi,40px)!important;
+    line-height:1.14!important;font-weight:400!important;letter-spacing:normal!important;
+    margin:0 0 6px;
+  }
+  [data-finance-view] .finance-workspace-heading p {font-size:14px;color:var(--fin-dim);margin:0;line-height:1.5}
+  [data-finance-view]:not([data-finance-view=budget]) :is(.finance-inner,.finance-card,.dash-card,.debt-card,.debt-form,
+    .spending-panel,.spending-editor,.month-outlook,.accounting-card,.vendor-workspace article,.scenario-metric,
+    .fm-brief-panel,.fm-packet,.fm-packet-summary>.fm-summary-metric,.finance-account-row) {
+    background:var(--fin-panel)!important;
+    color:var(--fin-ink);
+    border:1px solid var(--fin-line)!important;border-radius:16px!important;
+    box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+    min-width:0;
+  }
+  [data-finance-view]:not([data-finance-view=budget]) :is(.finance-inner,.finance-card,.dash-card)::before,
+  [data-finance-view]:not([data-finance-view=budget]) :is(.finance-inner,.finance-card,.dash-card)::after {content:none!important}
+  [data-finance-view] :is(.spending-metrics button,.month-outlook article,.debt-metrics>*,.finance-account-row,.fm-packet-summary>.fm-summary-metric) {
+    background:var(--fin-band)!important;border-color:var(--fin-line)!important;
+    font-variant-numeric:tabular-nums;min-width:0;
+  }
+  [data-finance-view] :is(.finance-account-filter,.fm-tabs,.finance-report-tabs,.scenario-table-wrap,.accounting-table,.vendor-table,.month-outlook-table,.fm-packet-table) {
+    max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;
+    scrollbar-color:#9e8359 #20201e;scroll-padding-inline:12px;
+  }
+  [data-finance-view] .finance-account-filter {padding-inline:var(--fin-pad)!important}
+  [data-finance-view] .finance-account-filter > button {font-size:13px!important;border-radius:10px!important}
+  [data-finance-view] .finance-account-filter > span {font-size:12px!important}
+  [data-finance-view] :is(.finance-subnav,.finance-vendor-controls,.accounting-tabs,.bulk-selection,.fm-packet-controls,.spending-buttons) {
+    display:flex;align-items:center;flex-wrap:wrap;gap:10px;
+  }
+  [data-finance-view] .finance-subnav {margin:10px 0 18px}
+  [data-finance-view] :is(.finance-subnav,.finance-vendor-controls,.finance-account-link-controls,.fm-packet,.accounting-tabs,.bulk-selection,.spending-buttons,.cash-date-picker) button:not(.financial-column-sort,.fm-summary-metric,.bc-name),
+  [data-finance-view] :is(.finance-match-button,.finance-forecast-close,.finance-transaction-sources>button:not([style])) {
+    font:inherit;font-size:14px;border-radius:9px;border:1px solid var(--fin-line);
+    background:var(--fin-band);color:var(--fin-gold);cursor:pointer;padding:9px 13px;
+  }
+  [data-finance-view] :is(.finance-subnav,.bulk-selection,.cash-date-picker,.fm-tabs,.accounting-tabs,.finance-report-tabs,.scenario-segmented)
+    :is(button[aria-pressed=true],button[aria-current=page],button.active,button.is-active) {
+    border-color:var(--fin-gold);background:#393123;color:#f6d9a5;
+  }
+  [data-finance-view] :is(button,summary,select,input,textarea) {touch-action:manipulation}
+  [data-finance-view] :is(button,summary,select,input,textarea):focus-visible {outline:2px solid var(--fin-gold)!important;outline-offset:-2px}
+  [data-finance-view] button:disabled {cursor:default;opacity:.55}
+  [data-finance-view] :is(input,select,textarea) {min-width:0;max-width:100%;color-scheme:dark}
+  [data-finance-view] input:is([type=checkbox],[type=radio]) {
+    width:21px!important;height:21px!important;padding:0!important;accent-color:var(--fin-gold);flex-shrink:0;
+  }
+  [data-finance-view] :is(.bulk-selection,.finance-account-filter) label {display:flex;align-items:center;min-height:44px;gap:8px}
+  [data-finance-view] :is(.finance-subnav,.finance-bank-header,.finance-vendor-controls,.finance-account-filter,.finance-account-link-controls,
+    .finance-workspace-heading,.fm-tabs,.fm-utility,.fm-brief-panel,.fm-packet,.transaction-list-controls,.vendor-workspace,.debt-workspace,
+    .accounting-workspace,.bulk-transactions,.month-outlook,.dash-card,.scenario-page,.spending-workspace,.finance-forecast-shell,
+    .finance-report-tabs,.monarch-reports,.recurring-finance,.finance-export) :is(button,summary):not(.finance-calendar-event) {
+    min-height:44px;
+  }
+  [data-finance-view] :is(.finance-account-link-controls,.finance-workspace-heading,.accounting-workspace,.vendor-workspace,.scenario-header,.fm-brief-panel) header,
+  [data-finance-view] :is(.accounting-workspace,.debt-workspace,.scenario-header,.fm-brief-panel) > header {flex-wrap:wrap}
+  [data-finance-view] :is(.finance-account-row,.scenario-header,.scenario-section-heading,.finance-account-link-controls,.spending-row,.fm-utility) {flex-wrap:wrap}
+  [data-finance-view] .finance-account-row>div:nth-child(2) {flex:1 1 min(320px,100%)!important}
+  [data-finance-view] .finance-account-row>p {margin-left:auto!important;font-variant-numeric:tabular-nums}
+  [data-finance-view] :is(.dash-body,.scenario-page,.finance-meetings,.debt-workspace,.spending-workspace,.monarch-reports,.recurring-finance,.accounting-workspace) :is(article,section,header,footer) {min-width:0}
+  [data-finance-view] .dash-body {padding-inline:var(--fin-pad)!important;padding-bottom:92px!important}
+  [data-finance-view] .dash-body > :is(.month-outlook,.daily-alignment-launch) {margin-inline:0!important;width:100%!important;flex-shrink:0}
+  [data-finance-view] .dash-body > * {flex-shrink:0}
+  [data-finance-view] .finance-meetings {--meeting-line:var(--fin-line);--meeting-muted:var(--fin-dim)}
+  [data-finance-view] .finance-meetings .fm-packet-summary>.fm-summary-metric {text-align:left}
+  [data-finance-view] .finance-meetings .fm-brief-panel header button {white-space:normal}
+  [data-finance-view] .finance-meetings :is(.fm-packet,.fm-brief-panel) :is(p,li) {font-size:14px}
+  [data-finance-view] :is(.spending-metrics,.report-stat-grid,.debt-metrics,.scenario-summary,.scenario-projection-grid,.fm-packet-summary,.month-outlook-cards)>* {min-width:0;overflow-wrap:anywhere}
+  [data-finance-view] :is(.accounting-table,.month-outlook-table,.fm-packet-table,.vendor-table,.scenario-table-wrap,.dash-card,.finance-card) table:not(.bc-table) {
+    width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;font-size:14px;
+  }
+  [data-finance-view] :is(.accounting-table,.month-outlook-table,.fm-packet-table,.vendor-table,.scenario-table-wrap,.dash-card,.finance-card) table:not(.bc-table) :is(th,td) {
+    padding:12px;border:0;border-bottom:1px solid var(--fin-line);vertical-align:middle;line-height:1.45;
+  }
+  [data-finance-view] :is(.accounting-table,.month-outlook-table,.fm-packet-table,.vendor-table,.scenario-table-wrap,.dash-card,.finance-card) table:not(.bc-table) th {
+    background:var(--fin-band);font-size:12px;color:var(--fin-gold);letter-spacing:.055em;text-transform:uppercase;
+    padding-block:6px;white-space:nowrap;
+  }
+  [data-finance-view] .financial-sort-table th button.financial-column-sort {
+    border:0;background:transparent;padding:4px 0;color:inherit;letter-spacing:inherit;text-transform:inherit;
+    font:inherit;min-height:44px;white-space:nowrap;margin:0;
+  }
+  [data-finance-view] .financial-column-sort span {font-size:0}
+  [data-finance-view] .financial-column-sort span::after {content:'↕︎';font:14px Arial;opacity:.7}
+  [data-finance-view] [aria-sort=ascending] .financial-column-sort span::after {content:'↑';opacity:1}
+  [data-finance-view] [aria-sort=descending] .financial-column-sort span::after {content:'↓';opacity:1}
+  [data-finance-view] .scenario-table-wrap {border:1px solid var(--fin-line);border-radius:14px}
+  [data-finance-view] .scenario-table-wrap .scenario-table :is(th,td):first-child {
+    position:sticky;left:0;z-index:1;background:#232321;box-shadow:1px 0 var(--fin-line);
+  }
+  [data-finance-view] .scenario-table-wrap .scenario-table input {min-height:44px}
+  [data-finance-view] .vendor-table td,[data-finance-view] .accounting-table td {overflow-wrap:break-word}
+  [data-finance-view] .bank-ledger .accounting-record-link {display:block;white-space:normal;overflow-wrap:anywhere;font-size:14px}
+  [data-finance-view] .bank-ledger small {display:block;line-height:1.45;color:var(--fin-dim);margin-top:3px}
+  [data-finance-view] .bank-ledger :is(td,th):nth-child(6) {white-space:nowrap;text-align:right;font-weight:600}
+  .ledger-budget-label {display:none}
+
+  /* Keep the calendar available and the selected day below it on tablets. */
+  [data-finance-view] .finance-forecast-calendar {min-width:0;container:forecast-days / inline-size}
+  [data-finance-view] .cash-date-picker {border-radius:14px;border:1px solid var(--fin-line);padding:10px;background:var(--fin-panel)}
+  [data-finance-view] .cash-date-picker > div:first-child {display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px}
+  [data-finance-view] .cash-dates {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:4px}
+  [data-finance-view] .cash-date-picker .cash-dates button {padding:4px 0;position:relative;min-width:0;color:var(--fin-ink)}
+  [data-finance-view] .cash-dates button[aria-current=date] {border-color:var(--fin-gold)}
+  [data-finance-view] .cash-dates button[data-activity=true]::after {
+    content:'';position:absolute;bottom:4px;left:calc(50% - 2px);background:var(--fin-gold);border-radius:50%;width:4px;height:4px;
+  }
+  [data-finance-view] .finance-forecast-calendar .finance-calendar-event {min-height:32px}
+  [data-finance-view] .finance-ending-balance-edit {font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
+  @container forecast-days (max-width:805px) {
+    [data-finance-view] .finance-forecast-calendar:has(.finance-calendar-mobile-agenda) :is(.finance-calendar-month-head,.finance-calendar-month-grid) {display:none!important}
+    [data-finance-view] .finance-calendar-mobile-agenda {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+    [data-finance-view] .finance-calendar-mobile-agenda > [role=button] {
+      display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
+      padding:14px;border:1px solid var(--fin-line);border-radius:12px;background:var(--fin-panel);
+    }
+    [data-finance-view] .finance-calendar-mobile-agenda > [role=button].is-selected {border-color:var(--fin-gold)}
+  }
+  [data-finance-view] .finance-calendar-agenda-activity {grid-column:1/-1}
+  [data-finance-view] .finance-calendar-mobile-agenda small {font-size:13px}
+  @container forecast-days (max-width:510px) {
+    [data-finance-view] .finance-calendar-mobile-agenda > [role=button] {grid-template-columns:minmax(0,1fr)}
+    [data-finance-view] .finance-calendar-agenda-values {text-align:left}
+  }
+  @container finance (max-width:1200px) {
+    [data-finance-view] .finance-forecast-workspace.has-selection {grid-template-columns:minmax(0,1fr)}
+    [data-finance-view] .finance-forecast-workspace .finance-card.finance-forecast-day-detail {max-height:none;width:100%;position:relative!important}
+    [data-finance-view] .dash-main-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:auto!important}
+    [data-finance-view] .dash-main-grid > * {grid-column:auto!important;grid-row:auto!important;min-width:0}
+    [data-finance-view] .dash-main-grid > :is(:first-child,:last-child) {grid-column:1/-1!important}
+    [data-finance-view] .scenario-projection-grid {grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+    [data-finance-view] .transaction-list-controls {grid-template-columns:repeat(3,minmax(0,1fr))}
+    [data-finance-view] .finance-meetings .fm-packet--brief .fm-packet-summary,
+    [data-finance-view] .debt-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+    [data-finance-view] .vendor-columns {grid-template-columns:minmax(190px,23%) minmax(0,1fr);gap:16px}
+    [data-finance-view] .vendor-columns article {padding:16px}
+  }
+
+  /* Preserve the sortable headings and every transaction action, without a nine-column squeeze. */
+  @container finance (max-width:1180px) {
+    [data-finance-view] .bank-ledger :is(table,thead,tbody) {display:block}
+    [data-finance-view] .bank-ledger thead tr {display:flex;flex-wrap:wrap;gap:0 12px;background:var(--fin-band);padding:0 12px;border-radius:12px}
+    [data-finance-view] .bank-ledger table:not(.bc-table) thead tr th {min-width:0;padding:0 3px;border:0}
+    [data-finance-view] .bank-ledger thead th:is(:first-child,:last-child) {display:none}
+    [data-finance-view] .bank-ledger tbody tr {
+      display:grid;grid-template-columns:44px minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) minmax(130px,auto);
+      grid-template-areas:"check description date status amount" "check description category vendor budget" "check description actions actions actions";
+      align-items:center;gap:4px 14px;border-bottom:1px solid var(--fin-line);padding:14px 8px;
+    }
+    [data-finance-view] .bank-ledger tbody tr:has(input:checked) {background:#302a21}
+    [data-finance-view] .bank-ledger table:not(.bc-table) tbody tr td {
+      padding:0;border:0;min-width:0;max-width:none;overflow-wrap:anywhere;white-space:normal;
+    }
+    [data-finance-view] .bank-ledger td:nth-child(1) {grid-area:check;align-self:start}
+    [data-finance-view] .bank-ledger td input[type=checkbox] {margin:11px;outline-offset:3px}
+    [data-finance-view] .bank-ledger td:nth-child(2) {grid-area:date}
+    [data-finance-view] .bank-ledger td:nth-child(3) {grid-area:description;align-self:start}
+    [data-finance-view] .bank-ledger td:nth-child(4) {grid-area:category}
+    [data-finance-view] .bank-ledger td:nth-child(5) {grid-area:vendor}
+    [data-finance-view] .bank-ledger td:nth-child(6) {grid-area:amount;color:var(--fin-gold);font-size:16px}
+    [data-finance-view] .bank-ledger td:nth-child(7) {grid-area:status}
+    [data-finance-view] .bank-ledger td:nth-child(8) {grid-area:budget;text-align:right!important}
+    [data-finance-view] .bank-ledger td:nth-child(9) {grid-area:actions}
+    [data-finance-view] .bank-ledger .ledger-budget-label {display:inline;margin-left:4px}
+    [data-finance-view] .bank-ledger td:is(:nth-child(4),:nth-child(5))::before {
+      content:attr(data-label);display:block;color:var(--fin-dim);font-size:12px;
+    }
+    [data-finance-view] .bank-ledger .transaction-row-actions {display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:6px}
+  }
+  @container finance (max-width:980px) {
+    [data-finance-view] .dash-main-grid > :first-child {overflow-x:auto!important}
+    [data-finance-view] .dash-main-grid > :first-child > div {min-width:480px}
+    [data-finance-view] .dash-header {flex-direction:column!important;gap:14px!important}
+    [data-finance-view] .dash-actions {max-width:100%;min-width:0!important}
+    [data-finance-view] .dash-body .daily-alignment-launch {
+      grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;
+    }
+    [data-finance-view] .daily-alignment-launch > :is(:first-child,:last-child) {grid-column:1/-1}
+    [data-finance-view] :is(.dash-main-grid,.fm-brief-columns,.fm-brief-agenda,.fm-workbench,.report-chart-grid,.debt-list,.vendor-columns) {grid-template-columns:minmax(0,1fr)!important}
+    [data-finance-view] .vendor-columns nav {display:flex;gap:10px;max-width:100%;min-width:0;overflow-x:auto}
+    [data-finance-view] .vendor-columns nav button {flex:0 0 min(210px,85%);margin:0}
+    [data-finance-view] :is(.fm-kiss-grid,.scenario-summary,.transaction-list-controls,.transaction-list-controls.is-compact,.report-stat-grid--four,.fm-correction-grid,.fm-form-grid) {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+    [data-finance-view] .finance-card {padding:16px!important}
+    [data-finance-view] .finance-subnav button {flex:1 1 180px}
+    [data-finance-view] .fm-brief-panel {padding:16px}
+    [data-finance-view] .finance-account-link-controls button {max-width:100%}
+  }
+  @container finance (max-width:840px) {
+    [data-finance-view] .bank-ledger tbody tr {
+      grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);
+      grid-template-areas:"check date amount" "check description description" "check category vendor" "check status budget" "check actions actions";
+      gap:10px;
+    }
+    [data-finance-view] .bank-ledger .transaction-row-actions {justify-content:flex-start}
+    [data-finance-view] :is(.report-stat-grid,.finance-summary-grid,.spending-metrics,.month-outlook-cards) {grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr))!important}
+    [data-finance-view] .fm-inline-editor {grid-template-columns:minmax(0,1fr)!important}
+    [data-finance-view] .fm-tabs {flex-wrap:wrap}
+    [data-finance-view] .finance-account-filter > span:first-of-type {display:none}
+    [data-finance-view] .vendor-heading {align-items:start}
+    [data-finance-view] .finance-meetings .fm-header {flex-wrap:wrap}
+    [data-finance-view] .finance-meetings .fm-utility {justify-content:flex-start}
+    [data-finance-view] .finance-account-row > div:nth-child(2) {flex-basis:calc(100% - 60px)!important}
+    [data-finance-view] .scenario-table-wrap .scenario-table :is(th,td):first-child {position:static}
+  }
+  @container finance (max-width:560px) {
+    [data-finance-view] :is(.transaction-list-controls,.transaction-list-controls.is-compact,.fm-brief-agenda,.fm-kiss-grid,.fm-correction-grid,.fm-form-grid,
+      .scenario-summary,.scenario-projection-grid,.debt-metrics,.debt-form,.report-controls,.report-stat-grid,.finance-summary-grid,.spending-metrics,.fm-packet-summary),
+    [data-finance-view] .finance-meetings .fm-packet--brief .fm-packet-summary {grid-template-columns:minmax(0,1fr)!important}
+    [data-finance-view] .bank-ledger tbody tr {grid-template-columns:28px minmax(0,1fr) minmax(0,1fr);padding-inline:0;gap:8px}
+    [data-finance-view] .bank-ledger td input[type=checkbox] {margin:0}
+    [data-finance-view] .bank-ledger table:not(.bc-table) thead tr th {font-size:11px}
+    [data-finance-view] .bank-ledger .transaction-row-actions button {padding-inline:9px}
+    [data-finance-view] .finance-account-row > div:nth-child(2) {flex-basis:100%!important}
+    [data-finance-view] .finance-account-row > div:first-child {display:none!important}
+  }
+  @media (pointer:coarse) {
+    [data-finance-view] :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-size:16px!important}
+    [data-finance-view] button:not(.finance-calendar-event),[data-finance-view] summary {min-height:44px!important}
+    [data-finance-view] .finance-calendar-event {min-height:44px}
+  }
+}
+@media print {.ledger-budget-label {display:none}}
