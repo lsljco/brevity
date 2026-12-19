@@ -1,3 +1,4 @@
+import {displayPlan,planCategory} from './financeIdentity.js'
 import {policyCategory} from './cashSourceIdentity.js'
 import {resolveCategory,storedCategoryCatalog} from './categoryCatalog.js'
 import {matchForecastActivity} from './dashboardMonthOutlook.js'
@@ -15,7 +16,7 @@ export function prepareBudgetActuals(data){
 }
 export function accountingBudgetSources(data,through,actuals=prepareBudgetActuals(data)){
  const catalog=data.categoryCatalog||storedCategoryCatalog()
- const scheduled=data.scheduled||[]
+ const scheduled=(data.scheduled||[]).map(displayPlan)
  const historyStart=new Date(Date.parse(through+'T12:00:00Z')-69*86400000).toISOString().slice(0,10)
  const history=actuals.filter(tx=>tx.id&&!tx.pending&&!tx._deleted&&tx.date>=historyStart&&tx.date<=through&&!isTransferTransaction(tx)&&tx.reportCategory!=='Uncategorized')
  const bank=new Map(history.map(tx=>[tx.id,tx]))
@@ -54,7 +55,7 @@ export function accountingBudgetSources(data,through,actuals=prepareBudgetActual
   const broader=matched&&precise&&(' '+words(precise)+' ').includes(' '+words(matched)+' ')
   const policy=plan.type==='expense'&&policyCategory(plan.name)
   const policyLabel=policy&&normalized.get(words(policy))
-  const category=policyLabel||(broader?precise:matched)||exact||precise||assigned||(plan.type==='income'?'Income':'Uncategorized')
+  const category=policyLabel||(broader?precise:matched)||exact||(planCategory(plan)===assigned&&assigned)||precise||assigned||(plan.type==='income'?'Income':'Uncategorized')
   return {...plan,cat:resolveCategory(category,catalog)}
  })
  // Annotate only unresolved debits in the comparison. Keep the source ledger unchanged.

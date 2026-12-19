@@ -1,3 +1,5 @@
+import {variableBill,cardIdentityConflict} from './financeIdentity.js'
+import {isCategoryAllowancePlan} from './categoryAllowancePlans.js'
 import { approvedReconciliationMatches } from './autoReconciliation.js'
 import { txOccursOnDate } from './projection.js'
 import { actualTransactionKind, categoryGroup, isRecognizedIncomeTransaction, isTransferTransaction, transactionDirection } from './reportingData.js'
@@ -80,6 +82,7 @@ function matchScore(expected, actual, expectedDate, accountMap) {
   // A merchant and amount on another bank account cannot settle this plan.
   if (accountMap && (!expected.acct || accountMap[actual.accountId] !== expected.acct)) return -1
   if (expected.vendorId && actual.vendorId && expected.vendorId !== actual.vendorId) return -1
+  if (cardIdentityConflict(expected,actual)) return -1
   const expectedDirection = directionOfScheduled(expected)
   if (expectedDirection === 'income' && !isRecognizedIncomeTransaction(actual, { allowPending:true })) return -1
   if (expectedDirection === 'expense' && transactionDirection(actual) !== 'expense' && !expenseSourceMatches(expected,actual)) return -1
@@ -91,7 +94,7 @@ function matchScore(expected, actual, expectedDate, accountMap) {
   const categoryScore = expectedCategory !== 'Other' && expectedCategory === actualCategory ? 12 : 0
   const distance = dayDistance(expectedDate, actual.date)
   const timingScore = distance === 0 ? 10 : distance <= 2 ? 7 : distance <= 4 ? 3 : 0
-  return Math.max(merchantScore(expected, actual),expenseSourceMatches(expected,actual)?55:0) + amountScore + categoryScore + timingScore
+  return Math.max(merchantScore(expected, actual),variableBill(expected,actual,distance)?75:0,expenseSourceMatches(expected,actual)?55:0) + amountScore + categoryScore + timingScore
 }
 
 function occurrence(transaction, date) {
@@ -114,7 +117,7 @@ function matchedRow(candidate, date, exactAmounts = false) {
 export function reconcileFinanceDay({ scheduled = [], actuals = [], date = getHouseholdDateKey(), matchWindowDays = 4, accountMap = null, exactAmounts = false } = {}) {
   const target = new Date(`${date}T12:00:00`)
   const expected = scheduled
-    .filter(transaction => !isTransferTransaction(transaction) && directionOfScheduled(transaction) !== 'transfer' && txOccursOnDate(transaction, target))
+    .filter(transaction => !isCategoryAllowancePlan(transaction) && !isTransferTransaction(transaction) && directionOfScheduled(transaction) !== 'transfer' && txOccursOnDate(transaction, target))
     .map(transaction => occurrence(transaction, date))
   const eligibleActuals = actuals.filter(transaction => {
     if (!transaction?.date) return false

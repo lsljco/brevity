@@ -1,3 +1,5 @@
+import {variableBill,cardIdentityConflict} from './financeIdentity.js'
+import {isCategoryAllowancePlan} from './categoryAllowancePlans.js'
 import {incomeSourceMatches} from './cashSourceIdentity.js'
 import { addDays, parseISODate, toISO, txOccursOnDate } from './projection.js'
 import { normalizeMerchantName } from './financialTruth.js'
@@ -55,24 +57,28 @@ export function buildAutoReconciliationReport({ scheduled = [], actuals = [], ac
   if (!end) return { suggestions:[], ambiguous:[], unresolved:[] }
   const from = toISO(addDays(end,-lookbackDays)), accountMap = buildUniquePlaidAccountMap(accounts)
   const approvedIds = new Set(scheduled.flatMap(plan => actuals.filter(actual => approvedReconciliationMatches(plan,actual,actual.date,accountMap)).map(actual => actual.id)))
-  const bank = actuals.filter(actual => actual.id && actual.date >= from && actual.date <= today && parseISODate(actual.date)
+  const bank = actuals.filter(actual => actual.id && !actual._deleted && actual.date >= from && actual.date <= today && parseISODate(actual.date)
     && !actual.pending && Number.isFinite(Number(actual.amount)) && Number(actual.amount) !== 0 && accountMap[actual.accountId] && !approvedIds.has(actual.id))
   const candidates = []
   for (const actual of bank) {
     const posting = parseISODate(actual.date)
     for (const plan of scheduled) {
-      if (!['expense','income'].includes(plan.type) || (plan.type === 'income' ? Number(actual.amount)>=0 : Number(actual.amount)<=0 || isTransferTransaction(actual)) || plan.acct !== accountMap[actual.accountId] || plan.reconciliation || !vendorMatches(plan,actual)) continue
+      if (!['expense','income'].includes(plan.type) || (plan.type === 'income' ? Number(actual.amount)>=0 : Number(actual.amount)<=0 || isTransferTransaction(actual)) || plan.acct !== accountMap[actual.accountId] || plan.reconciliation || isCategoryAllowancePlan(plan) || cardIdentityConflict(plan,actual)) continue
+      if(plan.vendorId && actual.vendorId && plan.vendorId!==actual.vendorId) continue
+      const strong = variableBill(plan,actual,0)
+      if(!strong && !vendorMatches(plan,actual))continue
       const variance = Math.abs(cents(actual.amount)) - cents(plan.amount)
       // Roughly equal: within 2%, capped at $25, with a $2 minimum tolerance.
       const tolerance = Math.max(200, Math.min(2500, Math.round(cents(plan.amount) * .02)))
       // Different amounts can still identify a bill, but a fee or a tiny
       // fraction of the expected payment is not evidence of paying that bill.
-      if (allowAmountVariance && (Math.abs(variance) > cents(plan.amount) * .5
+      if (allowAmountVariance && !strong && (Math.abs(variance) > cents(plan.amount) * .5
         || /\b(return fee|late fee|service fee|processing fee|nsf|overdraft)\b/i.test(`${actual.name || ''} ${actual.originalStatement || ''}`))) continue
       if (!Number.isFinite(variance) || Number(plan.amount) <= 0 || (!allowAmountVariance && Math.abs(variance) > tolerance)) continue
       for (let offset=-7;offset<=7;offset++) {
         const date=addDays(posting,offset)
         if (!txOccursOnDate(plan,date)) continue
+        if(strong && (!variableBill(plan,actual,Math.abs(offset)) || toISO(date)>today)) continue
         const occurrenceDate=toISO(date)
         candidates.push({ id:`${plan.id}:${occurrenceDate}:${actual.id}`, plan, actual, occurrenceDate,
           amountVariance:variance/100, timingDays:-offset, evidence:reconciliationEvidence(plan,actual,occurrenceDate),

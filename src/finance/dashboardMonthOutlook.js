@@ -1,7 +1,7 @@
 import {transfersCrossingCashScope} from './cashSourceIdentity.js'
 import {transactionOccurrencesForRange} from './monthlyCashFlow.js'
 import {buildOutstandingCashForecast} from './outstandingCashForecast.js'
-import {isTransferTransaction} from './reportingData.js'
+import {isRealizedIncomeTransaction,isTransferTransaction} from './reportingData.js'
 import {buildUniquePlaidAccountMap} from './calendarSemantics.js'
 const round=n=>Math.round(n*100)/100
 // A bank may describe the provider while the schedule describes the service.
@@ -19,14 +19,15 @@ function sameService(plan, transaction) {
  return /\blife\s*time fitness\b/.test(title) && /\blife\s*time\b/.test(merchant)
 }
 
-export function matchForecastActivity({accounts,scheduled,actuals,from,end,today}){
+export function matchForecastActivity({accounts,scheduled,actuals,from,end,today,budget}){
  const links=buildUniquePlaidAccountMap(accounts),days=(a,b)=>Math.ceil((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000)
  const scoped=[...new Map(actuals.filter(t=>t.id&&links[t.accountId]&&!t._deleted&&Number.isFinite(Number(t.amount))&&t.date<=today).map(t=>[t.id,t])).values()],superseded=new Set(scoped.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean)),active=scoped.filter(t=>!t.pending||!superseded.has(t.id)),bank=active.filter(t=>t.type!=='transfer'&&!isTransferTransaction(t)),plans=scheduled.filter(t=>t.type!=='transfer'&&!isTransferTransaction(t))
- const forecast=buildOutstandingCashForecast(accounts,plans,scoped,{today,days:Math.max(1,days(end,today)+7),pastDays:Math.max(14,days(today,from)+7),reconcile:true})
+ const forecast=buildOutstandingCashForecast(accounts,plans,scoped,{today,budget,days:Math.max(1,days(end,today)+7),pastDays:Math.max(14,days(today,from)+7),reconcile:true})
  // Read matches before filtering by occurrence date. A paycheck can arrive in the prior month.
  const budgetedIds = new Set()
  for (const point of forecast.values()) {
    for (const occurrence of point.realization || []) {
+     for(const id of occurrence.allowanceIds||[])budgetedIds.add(id)
      for (const leg of occurrence.statuses) {
        if (leg.actualId) budgetedIds.add(leg.actualId)
      }
@@ -66,11 +67,15 @@ export function ledgerBudgetedIds({accounts,scheduled,actuals,from,today}) {
 
 const monthEnd = month => new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).toISOString().slice(0,10)
 
-export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month,today,projection}){
+export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month,today,projection,budget,ledger}){
  const from=month+'-01',end=monthEnd(month),cutoff=end<today?end:today
- const {forecast,bank,plannedFunding,budgetedIds,serviceMatches}=matchForecastActivity({accounts,scheduled,actuals,from,end,today})
+ const {forecast,bank,plannedFunding,budgetedIds,serviceMatches}=matchForecastActivity({accounts,scheduled,actuals,from,end,today,budget})
  const activity=[...bank,...plannedFunding.map(t=>({...t,plannedFunding:true}))]
- const posted=activity.filter(t=>!t.pending&&t.date>=from&&t.date<=cutoff)
+ // In all-account actuals use the same posted universe as Transactions. Never
+ // attach unlinked rows to a particular cash balance or projected account.
+ const visible=ledger ? [...new Map(ledger.filter(t=>t.id&&!t._deleted&&!t.pending&&Number.isFinite(Number(t.amount))&&
+   t.type!=='transfer'&&!isTransferTransaction(t)&&(Number(t.amount)>0||isRealizedIncomeTransaction(t))).map(t=>[t.id,t])).values()] : activity
+ const posted=visible.filter(t=>!t.pending&&t.date>=from&&t.date<=cutoff)
  const pending=activity.filter(t=>t.pending&&t.date>=from&&t.date<=cutoff)
  const sum=(rows,positive)=>round(rows.filter(t=>positive?Number(t.amount)<0:Number(t.amount)>=0).reduce((n,t)=>n+Math.abs(Number(t.amount)),0))
  const actual={income:sum(posted,true),expense:sum(posted,false)};actual.net=round(actual.income-actual.expense)
@@ -85,8 +90,9 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
  }
  for(const [date,p] of forecast){if(date<from||date>end||end<today)continue
  for (const r of p.realization || []) {
-   if (!r.delta || serviceMatches.has(r)) continue
-   const row = { date, name:r.name, delta:r.delta }
+   if (!r.delta || serviceMatches.has(r) || (r.categoryAllowance && date<today)) continue
+   const partial=r.statuses.some(s=>s.status==='partial')
+   const row = { date, name:partial?r.name+' (partial payment, verify balance)':r.name, delta:r.delta }
    // A missed date alone cannot establish another debit or credit.
    if (date < today) {
      overdue.push({ ...row, status:'Overdue · unconfirmed' })

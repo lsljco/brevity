@@ -1,9 +1,11 @@
+import {identifyBankCategory} from './financeIdentity.js'
 import {labelTransactionCategory} from './categoryCatalog.js'
 import {budgetCategoryForTransaction,isTransferTransaction} from './reportingData.js'
 const clean=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 // Inference is deliberately reversible. Reviewed overrides and saved rules win.
 function inferExpenseCategory(transaction,{overrides={},scheduled=[],budget={}}={}) {
  if(transaction.managementCategory==='Dividend Expense'&&Number(transaction.amount)>0)return {...transaction,category:'Dividend Expense',_categoryResolved:true,_categorySource:'reviewed',categoryReason:'Reviewed household distribution; personal account spending is outside this scope.'}
+ if(!overrides[transaction.id]?.category)transaction=identifyBankCategory(transaction,scheduled)
  if(Number(transaction.amount)<=0||isTransferTransaction(transaction))return transaction
  const manual=overrides[transaction.id]
  if(manual?.category||transaction._categoryResolved)return {...transaction,_categoryResolved:true,_categorySource:manual?.category?'reviewed':transaction._categorySource||'rule'}
@@ -22,7 +24,7 @@ function inferExpenseCategory(transaction,{overrides={},scheduled=[],budget={}}=
   else {category=budgetCategoryForTransaction(transaction);reason='Recognized bank category.';if(!category||category==='Other'||/^(general[ _]merchandise|shopping|unknown|uncategorized)$/i.test(String(transaction.category||''))){category='Uncategorized';reason='Not enough evidence to choose a category.'}}
  }
  // Preserve an existing broad Food plan until a separate child budget is used.
- if(['Dining Out','Groceries'].includes(category)&&scheduled.some(p=>p.cat==='Food')&&!scheduled.some(p=>p.cat===category)&&!Object.values(budget.categoryLimits||{}).some(e=>e.category===category))category='Food'
+ if(category==='Dining Out'&&scheduled.some(p=>p.cat==='Food')&&!scheduled.some(p=>p.cat===category)&&!Object.values(budget.categoryLimits||{}).some(e=>e.category===category))category='Food'
  return {...transaction,category,_categoryResolved:true,categoryReason:reason,categorySuggestion:category==='Uncategorized'?(transaction.category||''):undefined}
 }
 

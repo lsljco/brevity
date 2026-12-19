@@ -73,6 +73,10 @@ export function isTransferTransaction(transaction) {
   const category = String(transaction?.category==='Uncategorized'&&transaction?._reviewSourceCategory ? transaction._reviewSourceCategory : transaction?.category || transaction?.cat || '').toLowerCase().replaceAll('_', ' ')
   const name = String(transaction?.name || transaction?.merchant_name || '').toLowerCase()
   const statement = String(transaction?.originalStatement || transaction?.original_description || '').toLowerCase()
+  // A purchase routed through a processor is not a bank-to-bank transfer.
+  if (Number(transaction.amount)>0 && /\bpaypal purchase\b/.test(name+' '+statement) &&
+      !/\b(olb transfer|person to person|p2p|money sent)\b/.test(name+' '+statement) &&
+      !transaction._acceptedCategory && !transaction._ruleAppliedCategory && transaction.type!=='transfer') return false
   const combined = `${category} ${name} ${statement}`
 
   // Plaid labels account-to-account movements as TRANSFER_IN / TRANSFER_OUT.

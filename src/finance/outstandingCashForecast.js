@@ -1,3 +1,5 @@
+import {variableBill,cardIdentityConflict} from './financeIdentity.js'
+import {isCategoryAllowancePlan} from './categoryAllowancePlans.js'
 import {transfersCrossingCashScope,mortgageFundingMatches,policyCategory,abbreviatedEmployer,expenseSourceMatches,incomeSourceMatches,withinCashMatchTolerance} from './cashSourceIdentity.js'
 import { isTransferTransaction } from './reportingData.js'
 import {applyBudgetAllowances} from './budgetAllowances.js'
@@ -47,7 +49,7 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
   const anchor = accounts.reduce((sum, account) => sum + cents(availableIds.has(account.id) ? account.plaidAvailableBalance : ledgerIds.has(account.id) ? account.plaidCurrentBalance : account.balance), 0)
   // Generic projection supplies recurrence expansion and past estimates only.
   const projection = buildProjection(accounts, transactions, options.days ?? 365, {}, options.pastDays ?? 365, current / 100, parseISODate(today))
-  const scoped = actuals.filter(actual => actual.id && ids.has(accountMap[actual.accountId]) && Number.isFinite(Number(actual.amount)) && parseISODate(actual.date) && actual.date <= today)
+  const scoped = actuals.filter(actual => actual.id && !actual._deleted && ids.has(accountMap[actual.accountId]) && Number.isFinite(Number(actual.amount)) && parseISODate(actual.date) && actual.date <= today)
   const superseded = new Set(scoped.filter(actual => !actual.pending).map(actual => actual.pendingTransactionId).filter(Boolean))
   const bank = [...new Map(scoped.filter(actual => !actual.pending || !superseded.has(actual.id)).map(actual => [actual.id, actual])).values()]
   // Historical cash must include outstanding authorizations on their own dates,
@@ -78,10 +80,19 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
     if (approvedReconciliationMatches(candidate.plan, actual, candidate.date, accountMap)) return true
     if (candidate.plan.reconciliation || mortgageFundingMatches(candidate.plan,actual)) return false
     if (exactDate ? candidate.date !== actual.date : Math.abs(dayNumber(candidate.date) - dayNumber(actual.date)) > 7) return false
+    if (isCategoryAllowancePlan(candidate.plan) || cardIdentityConflict(candidate.plan,actual)) return false
     if (Math.sign(candidate.leg.amount) !== Math.sign(cents(actual.amount))) return false
+    const distance = Math.abs(dayNumber(candidate.date)-dayNumber(actual.date))
+    if (variableBill(candidate.plan,actual,distance)) {
+      if (candidate.plan.vendorId && actual.vendorId && candidate.plan.vendorId!==actual.vendorId) return false
+      // An underpayment needs confirmation. Never infer early settlement of a future bill.
+      if (candidate.date<=today && cents(actual.amount)>=candidate.leg.amount) return true
+      if (cents(actual.amount)<candidate.leg.amount) return false
+    }
     // A unique same-day source identity can reconcile a different posted amount.
     const payrollIdentity=incomeSourceMatches(candidate.plan,actual)&&withinCashMatchTolerance(candidate.plan,actual)
     if (!exactDate && candidate.leg.amount !== cents(actual.amount) && !payrollIdentity) return false
+    if (candidate.plan.type==='expense' && cents(actual.amount)<candidate.leg.amount && !withinCashMatchTolerance(candidate.plan,actual)) return false
     if (candidate.plan.vendorId && actual.vendorId) return candidate.plan.vendorId === actual.vendorId
     if (exactDate && Math.abs(candidate.leg.amount-cents(actual.amount)) <= 1 && genericPayrollMatch(candidate.plan, actual)) return true
     if (exactDate && candidate.leg.amount === cents(actual.amount) && matchesExpenseTitle(candidate.plan, actual)) return true
@@ -112,6 +123,14 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
    }
   }
 
+  // Keep the difference on a unique same-day partial card payment open.
+  const partials=new Set()
+  const partialEdges=candidates.filter(c=>!assigned.has(c.key)&&!c.plan.reconciliation&&/capital one/i.test(c.plan.name))
+    .flatMap(c=>bank.filter(t=>!used.has(t.id)&&c.date===t.date&&accountMap[t.accountId]===c.leg.acct&&
+      (!c.plan.vendorId||!t.vendorId||c.plan.vendorId===t.vendorId)&&cents(t.amount)<c.leg.amount&&variableBill(c.plan,t,0))
+      .map(actual=>({candidate:c,actual})))
+  assignUniqueMatches(partialEdges)
+  for(const {candidate} of partialEdges)if(assigned.has(candidate.key))partials.add(candidate.key)
   // Match a named mortgage funding debit after trying ordinary bank payments.
   // This reflects cash leaving the selected account, even while the transfer is pending.
   const funding = transfersCrossingCashScope(accounts, bank)
@@ -148,7 +167,11 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
     if (date < today) {
       const recorded = options.recordedClosingBalances?.[date]
       const reconstructed = options.reconstructedBalances?.[date]
-      const realization=point.txns.map(plan=>{const occurrence={date,plan,key:`${date}:${plan.id}`};let delta=0;const statuses=legs(occurrence).map((leg,index)=>{const actual=assigned.get(`${occurrence.key}:${index}`);if(!actual)delta-=leg.amount;return actual?{status:actual.pending?'pending':'posted',actualId:actual.id}:{status:'expected'}});return {id:plan.id,name:plan.name,delta:delta/100,statuses}})
+      const realization=point.txns.map(plan=>{const occurrence={date,plan,key:`${date}:${plan.id}`};let delta=0;const statuses=legs(occurrence).map((leg,index)=>{const actual=assigned.get(`${occurrence.key}:${index}`);if(partials.has(occurrence.key+':'+index)){
+        delta+=cents(actual.amount)-leg.amount
+        return {status:'partial',actualId:actual.id,actualAmount:Number(actual.amount),plannedAmount:leg.amount/100}
+      }
+      if(!actual)delta-=leg.amount;return actual?{status:actual.pending?'pending':'posted',actualId:actual.id,actualAmount:Number(actual.amount),plannedAmount:leg.amount/100,variance:(Math.abs(cents(actual.amount))-Math.abs(leg.amount))/100}:{status:'expected'}});return {id:plan.id,name:plan.name,delta:delta/100,statuses}})
       projection.set(date, {...point, realization, bal:Number.isFinite(recorded) ? recorded : Number.isFinite(reconstructed) ? (cents(reconstructed)+pendingThrough(date))/100 : undefined, postedBalance:Number.isFinite(reconstructed)?reconstructed:undefined, historicalPendingDelta:pendingThrough(date)/100,
         balanceSource:Number.isFinite(recorded) ? 'user-recorded' : Number.isFinite(reconstructed) ? 'reconstructed' : 'unavailable'})
       continue
@@ -159,6 +182,10 @@ export function buildOutstandingCashForecast(accounts, transactions, actuals = [
       let delta = 0
       const statuses = legs(occurrence).map((leg, index) => {
         const actual = assigned.get(`${occurrence.key}:${index}`)
+        if(reconcile&&partials.has(occurrence.key+':'+index)){
+          delta+=cents(actual.amount)-leg.amount
+          return {status:'partial',actualId:actual.id,actualAmount:Number(actual.amount),plannedAmount:leg.amount/100}
+        }
         // Pending rows are already applied above if a posted-ledger anchor exists.
         // Otherwise available/stored balance may already include the hold.
         if (!reconcile || !actual) delta -= leg.amount

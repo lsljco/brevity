@@ -1,3 +1,4 @@
+import {identifyBankCategory,displayPlan} from './financeIdentity.js'
 import FinanceDisclosure from './FinanceDisclosure.jsx'
 import ForecastEntry from './ForecastEntry.jsx'
 import CashDayGroup from './CashDayGroup.jsx'
@@ -1409,7 +1410,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
 
   const fd = useMemo(() => ({
     accounts:     data.accounts.filter(a => activeAcctIds.has(a.id)),
-    transactions: decorateVendorTransactions(data.transactions.filter(tx => activeAcctIds.has(tx.acct) || (tx.type === 'transfer' && tx.transferTo && activeAcctIds.has(tx.transferTo))),vendorDirectory,'planned',vendorOrder),
+    transactions: decorateVendorTransactions(data.transactions.map(displayPlan).filter(tx => activeAcctIds.has(tx.acct) || (tx.type === 'transfer' && tx.transferTo && activeAcctIds.has(tx.transferTo))),vendorDirectory,'planned',vendorOrder),
   }), [data, activeAcctIds, vendorDirectory, vendorOrder])
   const forecastScope = useMemo(() => cashForecastScope(fd.accounts, fd.transactions), [fd.accounts, fd.transactions])
 
@@ -1572,27 +1573,32 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const categorizeReviewedActual=tx=>categoryReviewIds.has(tx.id)&&!establishedCategories.some(category=>String(category).trim().toLowerCase()===String(tx.category||tx.cat||'').trim().toLowerCase())&&!tx._categoryResolved&&!txOverrides[tx.id]?.category
     ? {...tx,_reviewSourceCategory:tx.category||tx.cat||'',category:'Uncategorized',needsReview:'Category and vendor',categoryReason:'Waiting for your category and vendor review.'}
     : categorizeExpense(tx,{overrides:reviewedCategoryOverrides,scheduled:data.transactions,budget:dailyBudget})
-  // Actuals filtered by selected accounts, with user overrides applied
-  const filteredActuals = useMemo(() => {
-    return decorateVendorTransactions(actualAccountScope.included
-      .map(tx => ruledActual(tx))
-      .map(tx => txOverrides[tx.id] ? { ...tx, ...txOverrides[tx.id] } : tx)
-      .filter(tx => !tx._deleted).map(categorizeReviewedActual),vendorDirectory,'posted',vendorOrder)
-  }, [categoryReviewIds,actualAccountScope, data.accounts, data.transactions,dailyBudget,reviewedCategoryOverrides, txOverrides, txRules,vendorDirectory,vendorOrder])
-  const groupReviewActuals = useMemo(()=>decorateVendorTransactions(retainedActuals.map(tx=>labelTransactionCategory(reviewedTransactionMetadata(ruledActual(tx),txOverrides[tx.id]),data.categoryCatalog||[])).filter(tx=>!tx._deleted),vendorDirectory,'posted',vendorOrder),[retainedActuals,txRules,txOverrides,data.accounts,data.categoryCatalog,vendorDirectory,vendorOrder])
+  // Apply source rules and reviewed overrides once, before any tab or account filter.
+  const resolvedLedger = useMemo(() => {
+    const rows = retainedActuals.map(tx => {
+      const override = txOverrides[tx.id]
+      const row = reviewedTransactionMetadata(ruledActual(tx), override)
+      const identified = override?.category ? row : identifyBankCategory(
+        {...row,localAccountId:plaidIdToLocal[tx.accountId]},data.transactions)
+      return labelTransactionCategory(categorizeReviewedActual(identified),data.categoryCatalog||[])
+    }).filter(row=>!row._deleted)
+    return decorateVendorTransactions(rows,vendorDirectory,'posted',vendorOrder)
+  },[retainedActuals,ruledActual,txOverrides,plaidIdToLocal,data.transactions,data.categoryCatalog,
+    categoryReviewIds,establishedCategories,reviewedCategoryOverrides,dailyBudget,vendorDirectory,vendorOrder])
+  const filteredActuals = useMemo(()=>scopePlaidTransactionsByAccount(resolvedLedger,plaidIdToLocal,activeAcctIds,{
+    includeUnmapped:!selectedAccts || selectedAccts.size === data.accounts.length,
+  }).included,[resolvedLedger,plaidIdToLocal,activeAcctIds,selectedAccts,data.accounts.length])
+  const groupReviewActuals = resolvedLedger
   const balanceActuals = useMemo(
     () => mappedTransactionsForBalanceReconstruction(actualAccountScope.included, plaidIdToLocal).filter(transaction => !transaction.pending),
     [actualAccountScope.included, plaidIdToLocal],
   )
-  const cashForecastActuals = useMemo(
-    () => decorateVendorTransactions(mappedTransactionsForBalanceReconstruction(actualAccountScope.included, plaidIdToLocal)
-      .filter(transaction => forecastScope.accountIds.has(plaidIdToLocal[transaction?.accountId])).map(tx=>categorizeReviewedActual({...ruledActual(tx),...(txOverrides[tx.id]||{})})),vendorDirectory,'posted',vendorOrder),
-    [categoryReviewIds,actualAccountScope.included, forecastScope.accountIds, plaidIdToLocal,vendorDirectory,vendorOrder,txRules,txOverrides,dailyBudget,reviewedCategoryOverrides,data.accounts,data.transactions],
-  )
+  const cashForecastActuals = useMemo(()=>filteredActuals.filter(tx=>
+    forecastScope.accountIds.has(plaidIdToLocal[tx.accountId])),[filteredActuals,forecastScope,plaidIdToLocal])
   const recoveryFinanceSources = useMemo(() => ({
-    data:{...data,transactions:decorateVendorTransactions(data.transactions,vendorDirectory,'planned',vendorOrder)},
-    actuals:decorateVendorTransactions(plaidActuals || [],vendorDirectory,'posted',vendorOrder),
-  }), [data,plaidActuals,vendorDirectory,vendorOrder])
+    data:{...data,transactions:decorateVendorTransactions(data.transactions.map(displayPlan),vendorDirectory,'planned',vendorOrder)},
+    actuals:resolvedLedger,
+  }), [data,resolvedLedger,vendorDirectory,vendorOrder])
   const cashForecastPostedActuals = useMemo(
     () => balanceActuals.filter(transaction => forecastScope.accountIds.has(plaidIdToLocal[transaction?.accountId])),
     [balanceActuals, forecastScope.accountIds, plaidIdToLocal],
@@ -2226,7 +2232,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     refresh();window.addEventListener(SHARED_STATE_EVENT,refresh);window.addEventListener('storage',refresh)
     return () => {window.removeEventListener(SHARED_STATE_EVENT,refresh);window.removeEventListener('storage',refresh)}
   },[view])
-  const allSpendingActuals = useMemo(() => retainedActuals.map(tx => ruledActual(tx)).map(tx => txOverrides[tx.id]?{...tx,...txOverrides[tx.id]}:tx).filter(tx=>!tx._deleted).map(tx=>categorizeExpense(tx,{overrides:reviewedCategoryOverrides,scheduled:data.transactions,budget:dailyBudget})),[retainedActuals,ruledActual,txOverrides,reviewedCategoryOverrides,data.accounts,data.transactions,dailyBudget])
+  const allSpendingActuals = resolvedLedger
   const spendingSources = useMemo(() => operatingSpendingSources({accounts:data.accounts,categoryCatalog:data.categoryCatalog,accountingCategories:categoryOptions,scheduled:data.transactions,actuals:allSpendingActuals,budget:dailyBudget,reviews:data.spendingReviews,period:{from:todayKey.slice(0,7)+'-01',to:todayKey},budgetLegacyYear:t.getFullYear(),budgetLegacyAccountId:data.accounts.find(a=>a.id==='a1')?.id}),[data,allSpendingActuals,categoryOptions,dailyBudget,todayKey])
   const todayAlignment = useMemo(() => buildDailyAlignmentSnapshot({
     date: todayKey,
@@ -2524,7 +2530,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
           setView('accounts')
         }} /></header></Suspense>}
 
-      {view==='accounting'&&<AccountingWorkspace onEditBankTransaction={openActualTxModal} transactionEditorOpen={Boolean(selActualTx)||showTransactionRules} data={data} actuals={retainedActuals} rules={txRules} budget={dailyBudget} overrides={txOverrides} readOnly={readOnly} vendors={vendorDirectory?.vendors||[]} onRules={initial=>{setTransactionRuleInitial(initial);setShowTransactionRules(true)}} onExpand={updates=>{
+      {view==='accounting'&&<AccountingWorkspace onEditBankTransaction={openActualTxModal} transactionEditorOpen={Boolean(selActualTx)||showTransactionRules} data={data} resolvedLedger={resolvedLedger} actuals={retainedActuals} rules={txRules} budget={dailyBudget} overrides={txOverrides} readOnly={readOnly} vendors={vendorDirectory?.vendors||[]} onRules={initial=>{setTransactionRuleInitial(initial);setShowTransactionRules(true)}} onExpand={updates=>{
         if(JSON.stringify(loadSavedValue('lslj_tx_rules_v1',[]))!==JSON.stringify(storedTxRules))throw Error('Rules changed. Refresh before updating.')
         return stageDirectFinanceReview({summary:'Use Contains and both money directions for '+updates.length+' rules',storageKey:'lslj_tx_rules_v1',surfaceError:true,
           operations:updates.map(({id,criteria})=>({type:'transaction.rule.update',targetId:id,description:(txRules.find(r=>r.id===id)?.name||'Rule').slice(0,90)+' · '+(criteria.some(c=>c.operator==='exactly')?'Keep exact match':'Contains')+' and both money directions',payload:{criteria}}))})
@@ -2533,7 +2539,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
         if(JSON.stringify(current.map(r=>r.id))!==JSON.stringify(txRules.map(r=>r.id)))throw Error('Rules changed. Refresh and review the latest order.')
         return stageDirectFinanceReview({summary:'Change transaction rule priority',storageKey:'lslj_tx_rules_v1',surfaceError:true,
           operation:{type:'transaction.rule.reorder',description:'Highest priority first. '+ordered.slice(0,5).map((r,i)=>(i+1)+'. '+r.name).join(', '),payload:{priority:ordered.map(r=>r.id)}}})
-      }} onReviewCategory={draft=>stageDirectFinanceReview({summary:draft.replaceCategory?`Delete ${draft.originalName} and move its transactions to ${draft.name}`:`${draft.id?'Update':'Add'} category: ${draft.name}`,storageKey:LS_KEY,operation:{type:'finance.category.save',targetId:draft.id,description:draft.replaceCategory?`Reassign ${draft.originalName} to ${draft.name} and remove the old category from choices.`:'Update this household category and retain linked history.',payload:{...(draft.replaceCategory?{replaceCategory:true}:{}),name:draft.name,description:draft.description,enabled:draft.enabled,...(draft.originalName?{category:draft.originalName}:{})}},surfaceError:true})} reconcile={<AutoReconciliationReport scheduled={data.transactions} actuals={plaidActuals||[]} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage}/>} recurring={<RecurringFinance vendorOrder={vendorOrder} scheduled={fd.transactions} actuals={filteredActuals} accounts={fd.accounts} accountMap={plaidIdToLocal} onReviewDiscovery={reviewDiscoveredRecurring} readOnly={readOnly} range={financeRange} onOpenScheduled={openScheduledTransactions}/>}/>}
+      }} onReviewCategory={draft=>stageDirectFinanceReview({summary:draft.replaceCategory?`Delete ${draft.originalName} and move its transactions to ${draft.name}`:`${draft.id?'Update':'Add'} category: ${draft.name}`,storageKey:LS_KEY,operation:{type:'finance.category.save',targetId:draft.id,description:draft.replaceCategory?`Reassign ${draft.originalName} to ${draft.name} and remove the old category from choices.`:'Update this household category and retain linked history.',payload:{...(draft.replaceCategory?{replaceCategory:true}:{}),name:draft.name,description:draft.description,enabled:draft.enabled,...(draft.originalName?{category:draft.originalName}:{})}},surfaceError:true})} reconcile={<AutoReconciliationReport scheduled={data.transactions} actuals={resolvedLedger} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage}/>} recurring={<RecurringFinance vendorOrder={vendorOrder} scheduled={fd.transactions} actuals={filteredActuals} accounts={fd.accounts} accountMap={plaidIdToLocal} onReviewDiscovery={reviewDiscoveredRecurring} readOnly={readOnly} range={financeRange} onOpenScheduled={openScheduledTransactions}/>}/>}
       {view==='dashboard'&&<div style={{padding:'0 24px'}}>      <FinanceExport buildReport={()=>({title:`${view} ${financeRange.from} to ${financeRange.to}`,notes:[financeAccountScopeLabel,actualsFreshnessMessage,balanceDataMessage,transactionFilter?.label||'','Bank amounts: positive = outflow; negative = inflow. Scheduled amounts use the Direction column.'],sections:view==='transactions'?[transactionSection(showActuals?transactionViewActuals:scheduledViewTransactions,fd.accounts,{scheduled:!showActuals})]:[recordsSection('Account balances',fd.accounts,['name','type','balance','plaidCurrentBalance','plaidAvailableBalance']),transactionSection(timeframeActuals,fd.accounts),recordsSection('Cash forecast',[...proj].filter(([date])=>date>=financeRange.from&&date<=financeRange.to).map(([date,p])=>({date,endingBalance:p.bal,netChange:p.delta}))) ]})}/></div>}
 
       {view==='daily-alignment'?<details className="fm-account-picker"><summary>Accounts · {financeAccountScopeLabel}</summary>{AccountFilterBar}</details>:!['scenario-modeling','calendar','accounting','accounts','vendors'].includes(view) && AccountFilterBar}
@@ -2571,7 +2577,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             </div>
           </div>
 
-          <Suspense fallback={<p>Loading monthly outlook…</p>}><DashboardMonthOutlook accounts={cashLedger.forecastAccounts} scheduled={forecastScope.transactions} actuals={cashForecastActuals} sourceStatus={actualsFreshness?.status} onPeriodChange={range=>setFinanceRange(previous=>previous.from===range.from&&previous.to===range.to?previous:{preset:'custom',...range})} projection={cashForecastProjection} today={getHouseholdDateKey()} onAccounts={()=>setView('accounts')} onForecast={()=>setView('calendar')}/></Suspense>
+          <Suspense fallback={<p>Loading monthly outlook…</p>}><DashboardMonthOutlook budget={dailyBudget} ledger={allSelected?filteredActuals:null} accounts={cashLedger.forecastAccounts} scheduled={forecastScope.transactions} actuals={cashForecastActuals} sourceStatus={actualsFreshness?.status} onPeriodChange={range=>setFinanceRange(previous=>previous.from===range.from&&previous.to===range.to?previous:{preset:'custom',...range})} projection={cashForecastProjection} today={getHouseholdDateKey()} onAccounts={()=>setView('accounts')} onForecast={()=>setView('calendar')}/></Suspense>
 
           <button
             type="button"
@@ -2597,7 +2603,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             <span style={{ color: 'var(--gold)', fontSize: 11, whiteSpace: 'nowrap' }}>Open alignment <i className="ti ti-arrow-right" /></span>
           </button>
 
-          <AutoReconciliationReport scheduled={data.transactions} actuals={plaidActuals || []} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage} />
+          <AutoReconciliationReport scheduled={data.transactions} actuals={resolvedLedger} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage} />
           <FinanceReconciliation
             scheduled={fd.transactions}
             accountMap={plaidIdToLocal}
@@ -3117,7 +3123,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       {view === 'calendar' && (
         <div className="finance-inner finance-forecast-page">
           <CalendarView categoryOptions={categoryOptions} accountFilter={AccountFilterBar} scopeLabel={financeAccountScopeLabel}
-            reconciliationReport={<AutoReconciliationReport scheduled={data.transactions} actuals={plaidActuals || []} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage} />} vendorOrder={vendorOrder} proj={cashForecastProjection} calYear={calYear} calMonth={calMonth}
+            reconciliationReport={<AutoReconciliationReport scheduled={data.transactions} actuals={resolvedLedger} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage} />} vendorOrder={vendorOrder} proj={cashForecastProjection} calYear={calYear} calMonth={calMonth}
             readOnly={readOnly} scheduled={data.transactions} onReviewManualMatch={reviewManualReconciliation}
             setCalYear={setCalYear} setCalMonth={setCalMonth}
             selDay={selDay} setSelDay={setSelDay}
@@ -3321,7 +3327,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             plaidActuals={filteredActuals}
             freshnessMessage={actualsFreshnessMessage}
             freshnessStatus={actualsFreshness?.status}
-            rawActuals={retainedActuals}
+            rawActuals={resolvedLedger}
             allAccountMap={plaidIdToLocal}
             onReviewAccounts={()=>setView('accounts')}
             unmappedActuals={unmappedActuals}
@@ -3361,7 +3367,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
         </div>
       )}
 
-      {view === 'vendors' && <Suspense fallback={<p>Loading vendors…</p>}><VendorWorkspace vendorOrder={vendorOrder} initialVendorId={vendorFocus} financeVersion={(()=>{try{return captureFinanceReviewVersion()}catch{return undefined}})()} currentMember={currentMember} readOnly={readOnly} planned={data.transactions} actuals={(plaidActuals||[]).map(tx=>({...ruledActual(tx),...(txOverrides[tx.id]||{})}))}/></Suspense>}
+      {view === 'vendors' && <Suspense fallback={<p>Loading vendors…</p>}><VendorWorkspace vendorOrder={vendorOrder} initialVendorId={vendorFocus} financeVersion={(()=>{try{return captureFinanceReviewVersion()}catch{return undefined}})()} currentMember={currentMember} readOnly={readOnly} planned={data.transactions} actuals={resolvedLedger}/></Suspense>}
       {/* ══════════ FORMS ══════════ */}
       {!readOnly && view === 'tx-form'   && <div className="finance-inner"><TxForm categoryOptions={categoryOptions}   tx={editTx}   accounts={data.accounts} onSave={updateTx}   onCancel={() => setView('transactions')} /></div>}
 
