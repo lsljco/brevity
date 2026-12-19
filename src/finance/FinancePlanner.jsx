@@ -27,7 +27,7 @@ import { toggleFinanceAccountSelection } from './accountSelection.js'
 const LazyReconciliationReport = lazy(()=>import('./AutoReconciliationReport.jsx'))
 const AutoReconciliationReport = props => <Suspense fallback={<p>Loading transaction review…</p>}><LazyReconciliationReport {...props}/></Suspense>
 const AccountLinkReview = lazy(()=>import('./AccountLinkReview.jsx'))
-import {reviewedTransactionMetadata} from './accountLinkReview.js'
+import {bankActivityAccounts,bankActivityScope,reviewedTransactionMetadata} from './accountLinkReview.js'
 import { buildAutoReconciliationReport, reconciliationOperation, RECONCILIATION_BATCH_LIMIT } from './autoReconciliation.js'
 import { manualReconciliationRow, manualReconciliationOperation } from './manualReconciliation.js'
 const ManualMatchDialog = lazy(()=>import('./ManualMatchDialog.jsx'))
@@ -1333,6 +1333,23 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     else { setFormView(null); setExtView?.(v) }
   }
 
+  const [activityId,setActivityId]=useState('')
+  const activityView=view==='reporting'||(view==='transactions'&&showActuals)
+  useEffect(()=>{if(view!=='transactions'&&view!=='reporting')setActivityId('')},[view])
+  // Resolve the cached bank roster on each signed-in mount, without a paid
+  // balance refresh, a second transaction sync or any household state write.
+  useEffect(()=>{
+    const controller=new AbortController()
+    const timer=setTimeout(()=>controller.abort(),30000)
+    let active=true
+    fetch('/.netlify/functions/plaid-accounts',{credentials:'include',signal:controller.signal})
+      .then(async response=>{
+        if(!response.ok)throw new Error()
+        const result=await response.json()
+        if(active&&Array.isArray(result.accounts))setPlaidAccountCandidates(old=>old.length?old:result.accounts)
+      }).catch(()=>{if(active)setAccountLinkError('Bank identities are unavailable. Retry Load bank details in Review bank activity.')})
+    return ()=>{active=false;clearTimeout(timer);controller.abort()}
+  },[])
   const openBankReview = () => {
     setAccountSection('review')
     setView('accounts')
@@ -1531,6 +1548,11 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const plaidIdToLocal = useMemo(() => {
     return buildUniquePlaidAccountMap(data.accounts)
   }, [data.accounts])
+  const additionalAccounts=useMemo(()=>bankActivityAccounts(data.accounts,plaidAccountCandidates),[data.accounts,plaidAccountCandidates])
+  const sourceFilter=activityView?activityId:''
+  const activityScope=useMemo(()=>bankActivityScope(data.accounts,additionalAccounts,selectedAccts,sourceFilter),
+    [data.accounts,additionalAccounts,selectedAccts,sourceFilter])
+  const sourceAccount=additionalAccounts.find(a=>a.id===sourceFilter)
   const linkedLocalAccountIds = useMemo(() => new Set(Object.values(plaidIdToLocal)), [plaidIdToLocal])
   const linkedForecastAccountCount = forecastScope.accounts.filter(account => linkedLocalAccountIds.has(account.id)).length
   const forecastHasLedgerAnchors = hasVerifiedCashLedgerAnchors(forecastScope.accounts, plaidIdToLocal)
@@ -1550,7 +1572,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     }),
     [retainedActuals, plaidIdToLocal, activeAcctIds, selectedAccts, data.accounts.length],
   )
-  const unmappedActuals = actualAccountScope.unmapped
+  const unmappedActuals = useMemo(()=>actualAccountScope.unmapped.filter(t=>!Object.hasOwn(activityScope.links,t.accountId)),[actualAccountScope,activityScope.links])
 
   // Share results across the account, forecast and spending views for this data snapshot.
   const ruledActual=useMemo(()=>{
@@ -1579,15 +1601,23 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       const override = txOverrides[tx.id]
       const row = reviewedTransactionMetadata(ruledActual(tx), override)
       const identified = override?.category ? row : identifyBankCategory(
-        {...row,localAccountId:plaidIdToLocal[tx.accountId]},data.transactions)
+        {...row,localAccountId:activityScope.links[tx.accountId]},data.transactions)
       return labelTransactionCategory(categorizeReviewedActual(identified),data.categoryCatalog||[])
     }).filter(row=>!row._deleted)
     return decorateVendorTransactions(rows,vendorDirectory,'posted',vendorOrder)
-  },[retainedActuals,ruledActual,txOverrides,plaidIdToLocal,data.transactions,data.categoryCatalog,
+  },[retainedActuals,ruledActual,txOverrides,activityScope.links,data.transactions,data.categoryCatalog,
     categoryReviewIds,establishedCategories,reviewedCategoryOverrides,dailyBudget,vendorDirectory,vendorOrder])
-  const filteredActuals = useMemo(()=>scopePlaidTransactionsByAccount(resolvedLedger,plaidIdToLocal,activeAcctIds,{
-    includeUnmapped:!selectedAccts || selectedAccts.size === data.accounts.length,
-  }).included,[resolvedLedger,plaidIdToLocal,activeAcctIds,selectedAccts,data.accounts.length])
+  const filteredActuals=useMemo(()=>scopePlaidTransactionsByAccount(resolvedLedger,activityScope.links,activityScope.ids,activityScope).included,[resolvedLedger,activityScope])
+  const activityCounts=useMemo(()=>{
+    const totals=new Map(),month=getHouseholdDateKey().slice(0,7)
+    for(const t of retainedActuals){
+      const row=totals.get(t.accountId)||{count:0,month:0}
+      row.count++
+      if(t.date?.startsWith(month))row.month++
+      totals.set(t.accountId,row)
+    }
+    return totals
+  },[retainedActuals])
   const groupReviewActuals = resolvedLedger
   const balanceActuals = useMemo(
     () => mappedTransactionsForBalanceReconstruction(actualAccountScope.included, plaidIdToLocal).filter(transaction => !transaction.pending),
@@ -1646,7 +1676,12 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     setShowActuals(true)
     setView('transactions')
   }
+  const openSourceActivity=account=>{
+    setActivityId(account.id)
+    openFilteredTransactions()
+  }
   const openAllBankActivity = () => {
+    setActivityId('')
     setSelectedAccts(null)
     openFilteredTransactions({postedOnly:true,label:'Bank Activity · Posted'})
   }
@@ -1816,6 +1851,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     const result = await response.json()
     if (!response.ok) throw new Error(result.error || 'Unable to load bank account details.')
     const sources = Array.isArray(result.accounts) ? result.accounts : []
+    setAccountLinkError('')
     setPlaidAccountCandidates(sources)
     if (!sources.length && result.errors?.length) throw new Error(result.errors.map(e=>e.message||'Bank account details unavailable.').join(' '))
     return sources
@@ -2455,11 +2491,15 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   // ── Account filter bar ──────────────────────────────────────────────────
   const allSelected = !selectedAccts || selectedAccts.size === data.accounts.length
   const financePresetLabel = TIMEFRAME_PRESETS.find(([id]) => id === financeRange.preset)?.[1] || 'Custom'
-  const financeAccountScopeLabel = allSelected
+  const financeAccountScopeLabel = sourceFilter?(sourceAccount?sourceAccount.name+' •'+sourceAccount.mask:'Bank source unavailable'):allSelected
     ? 'All accounts'
     : fd.accounts.length === 1 ? fd.accounts[0].name : `${fd.accounts.length} accounts`
   const financeScopeSummary = `${financePresetLabel} · ${financeAccountScopeLabel}`
-  const AccountFilterBar = !isForm && (
+  const AccountFilterBar = !isForm && sourceFilter ? (
+    <div style={{padding:'10px 24px'}}><strong>{financeAccountScopeLabel}</strong> · Bank activity only
+      <button type="button" style={{marginLeft:12}} onClick={()=>{setActivityId('');setTransactionFilter(null)}}>Return to household accounts</button>
+    </div>
+  ) : !isForm && (
     <nav className="finance-account-filter" aria-label="Finance account filters" style={{
       position: 'sticky', top: 0, zIndex: 20,
       display: 'flex', alignItems: 'center', gap: 8,
@@ -2542,6 +2582,14 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       }} onReviewCategory={draft=>stageDirectFinanceReview({summary:draft.replaceCategory?`Delete ${draft.originalName} and move its transactions to ${draft.name}`:`${draft.id?'Update':'Add'} category: ${draft.name}`,storageKey:LS_KEY,operation:{type:'finance.category.save',targetId:draft.id,description:draft.replaceCategory?`Reassign ${draft.originalName} to ${draft.name} and remove the old category from choices.`:'Update this household category and retain linked history.',payload:{...(draft.replaceCategory?{replaceCategory:true}:{}),name:draft.name,description:draft.description,enabled:draft.enabled,...(draft.originalName?{category:draft.originalName}:{})}},surfaceError:true})} reconcile={<AutoReconciliationReport scheduled={data.transactions} actuals={resolvedLedger} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage}/>} recurring={<RecurringFinance vendorOrder={vendorOrder} scheduled={fd.transactions} actuals={filteredActuals} accounts={fd.accounts} accountMap={plaidIdToLocal} onReviewDiscovery={reviewDiscoveredRecurring} readOnly={readOnly} range={financeRange} onOpenScheduled={openScheduledTransactions}/>}/>}
       {view==='dashboard'&&<div style={{padding:'0 24px'}}>      <FinanceExport buildReport={()=>({title:`${view} ${financeRange.from} to ${financeRange.to}`,notes:[financeAccountScopeLabel,actualsFreshnessMessage,balanceDataMessage,transactionFilter?.label||'','Bank amounts: positive = outflow; negative = inflow. Scheduled amounts use the Direction column.'],sections:view==='transactions'?[transactionSection(showActuals?transactionViewActuals:scheduledViewTransactions,fd.accounts,{scheduled:!showActuals})]:[recordsSection('Account balances',fd.accounts,['name','type','balance','plaidCurrentBalance','plaidAvailableBalance']),transactionSection(timeframeActuals,fd.accounts),recordsSection('Cash forecast',[...proj].filter(([date])=>date>=financeRange.from&&date<=financeRange.to).map(([date,p])=>({date,endingBalance:p.bal,netChange:p.delta}))) ]})}/></div>}
 
+      {activityView&&additionalAccounts.length>0&&<label style={{display:'flex',flexWrap:'wrap',gap:10,alignItems:'center',padding:'8px 24px',fontSize:13}}>
+        Bank activity
+        <select aria-label="Additional bank account" style={{maxWidth:'100%',background:'#171512',color:'inherit',padding:8,borderRadius:8}}
+          value={sourceFilter} onChange={e=>{setActivityId(e.target.value);setTransactionFilter(null);setTransactionListOptions({...DEFAULT_TRANSACTION_LIST_OPTIONS})}}>
+          <option value="">Use household selection</option>
+          {additionalAccounts.map(a=><option key={a.id} value={a.id}>{a.name} · {a.mask}</option>)}
+        </select>
+      </label>}
       {view==='daily-alignment'?<details className="fm-account-picker"><summary>Accounts · {financeAccountScopeLabel}</summary>{AccountFilterBar}</details>:!['scenario-modeling','calendar','accounting','accounts','vendors'].includes(view) && AccountFilterBar}
       {!isForm&&['recurring','reporting'].includes(view)&&<section className="finance-vendor-controls" aria-label="Vendor views" style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',padding:'12px 24px'}}><label>Vendor order <select aria-label="Finance vendor sort" value={vendorOrder} onChange={e=>{setVendorOrder(e.target.value);setTransactionListOptions(options=>({...options,sortBy:e.target.value?'vendor':'amount',sortDirection:e.target.value||'desc'}))}}><option value="">Screen default</option><option value="asc">Vendor A–Z</option><option value="desc">Vendor Z–A</option></select></label><button onClick={()=>setView('vendors')}>Vendor directory</button>{vendorDirectoryError&&<small role="status">Vendor labels unavailable: {vendorDirectoryError}</small>}</section>}
       {['transactions','spending-review','reporting','recurring'].includes(view) && <div style={{padding:'14px 28px 0'}}><FinanceTimeframe label="Date range" value={financeRange} onChange={setFinanceRange} compact /></div>}
@@ -3266,11 +3314,11 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             <button type="button" aria-pressed={accountSection==='balances'} onClick={()=>setAccountSection('balances')}>Balances and connections</button>
             <button type="button" aria-pressed={accountSection==='review'} onClick={()=>setAccountSection('review')}>Review bank activity</button>
           </nav>
-          {accountSection==='review'?<Suspense fallback={<p>Loading account review…</p>}><AccountLinkReview allAccounts accounts={data.accounts} actuals={groupReviewActuals} categories={categoryOptions} onOpenTransaction={openActualTxModal} onReviewBulk={reviewBulkTransactions} onCreateRule={openRuleFromTransaction} sources={plaidAccountCandidates} scheduled={data.transactions} onLoadSources={loadAccountReviewSources} onReviewMatches={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} readOnly={readOnly} onReview={reviewAccountLink}/></Suspense>:<>
+          {accountSection==='review'?<Suspense fallback={<p>Loading account review…</p>}><AccountLinkReview allAccounts accounts={activityScope.accounts} actuals={groupReviewActuals} categories={categoryOptions} onOpenTransaction={openActualTxModal} onReviewBulk={reviewBulkTransactions} onCreateRule={openRuleFromTransaction} sources={plaidAccountCandidates} scheduled={data.transactions} onLoadSources={loadAccountReviewSources} onReviewMatches={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} readOnly={readOnly} onReview={reviewAccountLink}/></Suspense>:<>
           {accountListSort.controls}
           <div role="note" style={{ marginBottom: 16, padding: '11px 14px', borderRadius: 11, border:allAccountsLinkedToCurrentBankSources?'1px solid rgba(125,203,164,.25)':'1px solid rgba(197,164,109,.22)', background:allAccountsLinkedToCurrentBankSources?'rgba(125,203,164,.07)':'rgba(197,164,109,.07)', color: 'var(--muted)', fontSize: 11, lineHeight: 1.5 }}>
             {allAccountsLinkedToCurrentBankSources
-              ? `All ${data.accounts.length} Brevity accounts are linked to verified bank sources.`
+              ? `${data.accounts.length} cash plan accounts linked · ${additionalAccounts.length} additional bank accounts for transaction reporting · ${unmappedActuals.length} transactions without a verified account.`
               : 'To link an account, choose a bank account with the same institution and last four digits.'}
           </div>
           {plaidAccountCandidates.length === 0 && <div role="status" style={{marginBottom:16,padding:'10px 13px',borderRadius:10,border:'1px solid rgba(255,255,255,.10)',background:'rgba(255,255,255,.04)',color:'var(--muted)',fontSize:11,lineHeight:1.5}}>Open Review bank activity and choose Load bank details to see available bank connections.</div>}
@@ -3305,6 +3353,18 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
               </div>
             })}
           </div>
+          {additionalAccounts.length>0&&<section aria-label="Additional linked bank accounts" style={{marginBottom:20}}>
+            <h2>Additional linked bank accounts</h2>
+            <p>Transactions are matched by bank account ID. These balances stay outside the household cash forecast.</p>
+            {additionalAccounts.map(a=>{
+              const counts=activityCounts.get(a.plaidAccountId)
+              return <button type="button" key={a.id} onClick={()=>openSourceActivity(a)}
+                style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',width:'100%',textAlign:'left',color:'inherit',background:'rgba(255,255,255,.04)',border:'1px solid var(--glass-border)',borderRadius:10,gap:8,padding:'12px 16px',marginTop:6}}>
+                <strong>{a.name} · {a.mask}</strong>
+                <span>{counts?.month||0} this month · {counts?.count||0} total →</span>
+              </button>
+            })}
+          </section>}
           <FinanceDisclosure label="Balance history">
             <Suspense fallback={<p>Loading source history…</p>}><AccountHistory accounts={accountListSort.sortRows(data.accounts)} actuals={plaidActuals || []} history={loadSavedValue('brevity_shared_state_meta_v1',{})?.lslj_finance_v9?.plaidBalanceHistory || []} readOnly={readOnly} onReview={input=>stageDirectFinanceReview({...input,surfaceError:true})}/></Suspense>
           </FinanceDisclosure>
@@ -3328,7 +3388,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             freshnessMessage={actualsFreshnessMessage}
             freshnessStatus={actualsFreshness?.status}
             rawActuals={resolvedLedger}
-            allAccountMap={plaidIdToLocal}
+            allAccountMap={activityScope.links}
             onReviewAccounts={()=>setView('accounts')}
             unmappedActuals={unmappedActuals}
             includesUnmapped={!selectedAccts || selectedAccts.size === data.accounts.length}
@@ -3354,7 +3414,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
         <div className="finance-inner">
           <header className="finance-workspace-heading"><div><h1>Reporting</h1><p>Explore posted income and expenses for the selected dates.</p></div></header>
           <MonarchReports vendorOrder={vendorOrder} transactions={timeframeActuals} range={financeRange} onOpenTransactions={openFilteredTransactions} />
-          <FinanceDisclosure label="Detailed statements and annual reports">
+          {!sourceFilter&&<FinanceDisclosure label="Detailed statements and annual reports">
             <ReportingView vendorOrder={vendorOrder}
             data={fd}
             proj={proj}
@@ -3363,7 +3423,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             onOpenTransactions={openFilteredTransactions}
             onOpenAccounts={() => setView('accounts')}
             />
-          </FinanceDisclosure>
+          </FinanceDisclosure>}
         </div>
       )}
 

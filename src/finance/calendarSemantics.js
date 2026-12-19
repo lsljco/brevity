@@ -100,7 +100,7 @@ export function hasVerifiedCashLedgerAnchors(accounts = [], plaidIdToLocal = {})
 }
 
 export function cashForecastScope(accounts = [], transactions = []) {
-  const cashAccounts = accounts.filter(account => ['checking','savings'].includes(String(account?.type || '').toLowerCase()))
+  const cashAccounts = accounts.filter(account => !account.activityOnly && ['checking','savings'].includes(String(account?.type || '').toLowerCase()))
   const cashAccountIds = new Set(cashAccounts.map(account => account.id))
   const cashTransactions = transactions.filter(transaction => transaction?.type === 'transfer'
     ? cashAccountIds.has(transaction.acct) || cashAccountIds.has(transaction.transferTo)
