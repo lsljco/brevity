@@ -155,27 +155,56 @@ function updateHealth(storage, patch) {
 }
 
 let householdRead = null
+let lastDownload = null
+
+async function downloadHousehold() {
+  // Retry only idempotent reads, with a fresh signal after a stalled transfer.
+  for (let attempt = 0; ; attempt++) {
+    const previous = lastDownload
+    try {
+      const payload = await performRequest('GET', undefined, previous?.snapshot)
+      if (payload?.unchanged === true && previous && previous.snapshot === payload.snapshot &&
+          previous.householdId === payload.householdId) return previous
+      const records = payload?.records
+      if (!records || typeof records !== 'object' || Array.isArray(records) ||
+          Object.values(records).some(record => typeof record?.value !== 'string')) {
+        throw Object.assign(new Error('Household download was incomplete. Your local data is preserved.'), {code:'INCOMPLETE_DOWNLOAD'})
+      }
+      lastDownload = payload.snapshot ? payload : null
+      return payload
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) lastDownload = null
+      if (attempt || !(error.retryRead || error.code === 'INCOMPLETE_DOWNLOAD' ||
+          error instanceof TypeError || [502,503,504].includes(error.status))) throw error
+      lastDownload = null
+    }
+  }
+}
 
 function request(method, body) {
   if (method !== 'GET') return performRequest(method, body)
   if (!householdRead) {
-    householdRead = performRequest(method, body).finally(() => { householdRead = null })
+    householdRead = downloadHousehold().finally(() => { householdRead = null })
   }
   return householdRead
 }
 
-async function performRequest(method, body) {
+async function performRequest(method, body, snapshot) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
     const response = await fetch(ENDPOINT, {
       method,
       credentials:'include',
-      headers:{ 'content-type':'application/json' },
+      headers:{ 'content-type':'application/json', ...(snapshot ? {'x-brevity-snapshot':snapshot} : {}) },
       body:body ? JSON.stringify(body) : undefined,
       signal:controller.signal,
     })
-    const payload = await response.json().catch(() => ({}))
+    const payload = await response.json().catch(error => {
+      if (error?.name === 'AbortError') throw error
+      if (response.ok && method === 'GET') throw Object.assign(new Error('Household download was interrupted. Your local data is preserved.'), {code:'INCOMPLETE_DOWNLOAD'})
+      return {}
+    })
     if (!response.ok) {
       const error = new Error(payload.error || `Household synchronization failed (${response.status}).`)
       error.status = response.status
@@ -185,7 +214,7 @@ async function performRequest(method, body) {
     }
     return payload
   } catch (error) {
-    if (error?.name === 'AbortError') throw Object.assign(new Error('Household synchronization timed out. Your local cache is preserved.'), { code:'HOUSEHOLD_REQUEST_TIMEOUT' })
+    if (error?.name === 'AbortError') throw Object.assign(new Error('Household synchronization timed out. Your local cache is preserved.'), { code:'HOUSEHOLD_REQUEST_TIMEOUT', retryRead:controller.signal.aborted })
     throw error
   } finally { clearTimeout(timeout) }
 }
@@ -650,7 +679,9 @@ export function startSharedStateSync({ storage = window.localStorage, intervalMs
     } catch (error) { onError?.(error) }
     finally { running = false }
   }
-  const timer = setInterval(run, intervalMs)
+  const timer = setInterval(() => {
+    if (document.visibilityState !== 'hidden' && globalThis.navigator?.onLine !== false) void run()
+  }, intervalMs)
   const visibility = () => { if (document.visibilityState === 'visible') void run() }
   const focus = () => { if (document.visibilityState !== 'hidden') void run() }
   const online = () => void run()
