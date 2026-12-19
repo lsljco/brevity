@@ -44,3 +44,33 @@ test('Transactions keeps every loaded source visible including linked, categoriz
  assert.deepEqual(accountReviewQueue([operating],actuals,sources,{allAccounts:true,includeResolved:true}).find(g=>g.sourceId==='operating-bank').transactions.map(t=>t.id),['posted'])
  assert.equal(accountReviewQueue([operating],actuals,sources).length,9)
 })
+
+import {bankActivityAccounts,bankActivityScope} from './accountLinkReview.js'
+import {scopePlaidTransactionsByAccount} from './financeRefresh.js'
+import {cashForecastScope} from './calendarSemantics.js'
+const home={...account,plaidAccountId:'linked',plaidType:'depository',plaidSubtype:'checking'}
+const other={...source,mask:'4321',balance:999,currentBalance:999,availableBalance:999}
+test('outside accounts retain exact bank identity without adding to forecast cash',()=>{
+ const additional=bankActivityAccounts([home],[other,{...source,accountId:'linked'}])
+ assert.equal(additional.length,1)
+ assert.equal(additional[0].plaidAccountId,'bank')
+ assert.equal(Object.keys(additional[0]).some(k=>/balance/i.test(k)),false)
+ assert.deepEqual(cashForecastScope([home,...additional],[]).accounts,[home])
+ assert.equal(accountLinkGroups([home,...additional],rows,[other]).length,0)
+})
+test('ledger scopes preserve linked, pending and genuinely unknown records independently',()=>{
+ const extra=bankActivityAccounts([home],[other])
+ const input=[...rows,{id:'x',accountId:'linked'},{id:'y',accountId:'unknown'}]
+ function scope(selection,id){
+  const s=bankActivityScope([home,{id:'reserve'}],extra,selection,id)
+  return scopePlaidTransactionsByAccount(input,s.links,s.ids,s)
+ }
+ assert.deepEqual(scope(null).included,input)
+ assert.deepEqual(scope(null).unmapped,[input[3]])
+ assert.deepEqual(scope(new Set(['operating'])).included,[input[2]])
+ assert.deepEqual(scope(null,extra[0].id).included,rows)
+ assert.deepEqual(scope(null,'absent').included,[])
+})
+test('duplicate or missing evidence and potential reconnections stay unresolved',()=>{
+ for(const list of [[other,other],[{...other,mask:null}],[source],[{...other,accountId:'linked'}],[{...other,accountId:''}],[{...other,type:'other'}]])assert.deepEqual(bankActivityAccounts([home],list),[])
+})
