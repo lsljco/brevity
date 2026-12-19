@@ -91,6 +91,7 @@ import CashForecastBalances from './CashForecastBalances.jsx'
 import CashForecastBalanceBridge from './CashForecastBalanceBridge.jsx'
 import {forecastPlanPresentation} from './forecastPlanPresentation.js'
 import './FinanceOverview.css'
+import './FinanceWorkspace.css'
 const FinanceOverview = lazy(() => import('./FinanceOverview.jsx'))
 import { buildOutstandingCashForecast } from './outstandingCashForecast.js'
 const CashForecastToolbar = lazy(() => import('./CashForecastToolbar.jsx'))
@@ -2571,7 +2572,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       && plaidAccountCandidates.some(source => source.accountId === account.plaidAccountId))
 
   return (
-    <div className={`finance-root fade-in${view === 'dashboard' ? '' : ' finance-scroll'}`}>
+    <div data-finance-view={view} className={`finance-root fade-in${view === 'dashboard' ? '' : ' finance-scroll'}`}>
       <LuxuryStyles />
       {!readOnly && <Suspense fallback={<p role="status">Loading bank controls…</p>}><header className="finance-bank-header" aria-label="Bank updates"><PlaidConnect onAccountsSync={handlePlaidSync} onTransactionsSync={() => fetchActuals({ requestBankUpdate:true })} onSyncAvailableTransactions={() => fetchActuals({ requestBankUpdate:false })} onRecoverTransactions={() => fetchActuals({ recoverHistory:true })} onReviewAccountLinks={()=>{
           setAccountSection('balances')
@@ -2600,7 +2601,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       </label>}
       {view==='daily-alignment'?<details className="fm-account-picker"><summary>Accounts · {financeAccountScopeLabel}</summary>{AccountFilterBar}</details>:!['scenario-modeling','calendar','accounting','accounts','vendors'].includes(view) && AccountFilterBar}
       {!isForm&&['recurring','reporting'].includes(view)&&<section className="finance-vendor-controls" aria-label="Vendor views" style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',padding:'12px 24px'}}><label>Vendor order <select aria-label="Finance vendor sort" value={vendorOrder} onChange={e=>{setVendorOrder(e.target.value);setTransactionListOptions(options=>({...options,sortBy:e.target.value?'vendor':'amount',sortDirection:e.target.value||'desc'}))}}><option value="">Screen default</option><option value="asc">Vendor A–Z</option><option value="desc">Vendor Z–A</option></select></label><button onClick={()=>setView('vendors')}>Vendor directory</button>{vendorDirectoryError&&<small role="status">Vendor labels unavailable: {vendorDirectoryError}</small>}</section>}
-      {['transactions','spending-review','reporting','recurring'].includes(view) && <div style={{padding:'14px 28px 0'}}><FinanceTimeframe label="Date range" value={financeRange} onChange={setFinanceRange} compact /></div>}
+      {['transactions','spending-review','reporting','recurring'].includes(view) && <div className="finance-date-controls" style={{padding:'14px 28px 0'}}><FinanceTimeframe label="Date range" value={financeRange} onChange={setFinanceRange} compact /></div>}
 
 
       {/* ══════════ DASHBOARD ══════════ */}
