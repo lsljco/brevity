@@ -890,7 +890,22 @@ const LUXURY_CSS = `
 .finance-summary-grid { min-width: 0; }
 .finance-form-grid > *,
 .finance-summary-grid > * { min-width: 0; }
-.dash-actions .plaid-connect {
+.finance-bank-header {
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px clamp(12px, 2.5vw, 28px);
+  border-bottom: 1px solid rgba(197,164,109,.18);
+  background: rgba(197,164,109,.035);
+  overflow-wrap: anywhere;
+}
+.finance-bank-header .bank-update-menu,
+.finance-bank-header .bank-update-menu > div {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.finance-bank-header .plaid-connect {
   width: 100%;
   min-width: 0;
   margin-bottom: 0 !important;
@@ -2517,6 +2532,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   return (
     <div className={`finance-root fade-in${view === 'dashboard' ? '' : ' finance-scroll'}`}>
       <LuxuryStyles />
+      {!readOnly && <Suspense fallback={<p role="status">Loading bank controls…</p>}><header className="finance-bank-header" aria-label="Bank updates"><PlaidConnect onAccountsSync={handlePlaidSync} onTransactionsSync={() => fetchActuals({ requestBankUpdate:true })} onSyncAvailableTransactions={() => fetchActuals({ requestBankUpdate:false })} onRecoverTransactions={() => fetchActuals({ recoverHistory:true })} onReviewAccountLinks={() => setView('accounts')} /></header></Suspense>}
       {!formView && ['accounts','transactions','accounting'].includes(view) && <Suspense fallback={<p>Loading account review…</p>}><AccountLinkReview allAccounts accounts={data.accounts} actuals={groupReviewActuals} categories={categoryOptions} onOpenTransaction={openActualTxModal} onReviewBulk={reviewBulkTransactions} onCreateRule={openRuleFromTransaction} sources={plaidAccountCandidates} scheduled={data.transactions} onLoadSources={loadAccountReviewSources} onReviewMatches={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} readOnly={readOnly} onReview={reviewAccountLink} onOpenAccounts={view==='accounts'?undefined:()=>setView('accounts')}/></Suspense>}
       {view==='accounting'&&<AccountingWorkspace onEditBankTransaction={openActualTxModal} transactionEditorOpen={Boolean(selActualTx)||showTransactionRules} data={data} actuals={retainedActuals} rules={txRules} budget={dailyBudget} overrides={txOverrides} readOnly={readOnly} vendors={vendorDirectory?.vendors||[]} onRules={initial=>{setTransactionRuleInitial(initial);setShowTransactionRules(true)}} onExpand={updates=>{
         if(JSON.stringify(loadSavedValue('lslj_tx_rules_v1',[]))!==JSON.stringify(storedTxRules))throw Error('Rules changed. Refresh before updating.')
@@ -2541,7 +2557,6 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       )}
 
       {/* ══════════ DASHBOARD ══════════ */}
-      {['overview','accounts'].includes(view) && !readOnly && <div style={{padding:'16px 28px'}}><Suspense fallback={<p>Loading bank controls…</p>}><PlaidConnect onAccountsSync={handlePlaidSync} onTransactionsSync={()=>fetchActuals({requestBankUpdate:true})} onSyncAvailableTransactions={()=>fetchActuals()} onRecoverTransactions={()=>fetchActuals({recoverHistory:true})} onReviewAccountLinks={()=>setView('accounts')}/></Suspense></div>}
       {view === 'overview' && <Suspense fallback={<p>Loading Finance overview.</p>}><FinanceOverview
         accounts={forecastScope.accounts} reserveAccounts={data.accounts.filter(a=>a.type==='savings')} spendingSources={spendingSources} reserveMinimum={data.cashReserveMinimum} readOnly={readOnly} onReviewReserve={amount=>stageDirectFinanceReview({summary:'Set operating cash reserve minimum',storageKey:LS_KEY,operation:{type:'finance.reserve.set',payload:{amount}},surfaceError:true})} projection={cashForecastProjection} today={toISO(getHouseholdCalendarDate())}
         live={forecastBalanceVerifiedLive && !cashLedger.estimatedAnchor} transactionStatus={actualsFreshness?.status}
@@ -2560,7 +2575,6 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
               <div className="dash-date">{todayLabel}</div><p aria-label="Dashboard reporting period">{timeframeLabel(financeRange)}</p>
             </div>
             <div className="dash-actions">
-              {!readOnly && <Suspense fallback={<p role="status">Loading bank controls…</p>}><PlaidConnect onAccountsSync={handlePlaidSync} onTransactionsSync={() => fetchActuals({ requestBankUpdate:true })} onSyncAvailableTransactions={() => fetchActuals({ requestBankUpdate:false })} onRecoverTransactions={() => fetchActuals({ recoverHistory:true })} onReviewAccountLinks={() => setView('accounts')} /></Suspense>}
               <div className="dash-search">
                 <i className="ti ti-search" />
                 <input aria-label="Search transactions" placeholder="Search transactions…" value={dashboardSearch} onChange={event => setDashboardSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && dashboardSearch.trim()) openFilteredTransactions({ query: dashboardSearch.trim(), label: `Search: ${dashboardSearch.trim()}` }) }} />

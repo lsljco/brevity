@@ -210,9 +210,18 @@ test('bank refresh status cannot erase an unrelated reviewed Finance error',()=>
   assert.doesNotMatch(receiver,/setStorageError/)
 })
 
-test('dashboard bank controls wrap safely at phone width',()=>{
+test('shared bank controls wrap safely at phone width',()=>{
   assert.match(plaidConnect,/className="plaid-connect"/)
   assert.match(plaidConnect,/aria-label="Bank information"/)
-  assert.match(financePlanner,/\.dash-actions \.plaid-connect[\s\S]*margin-bottom: 0 !important/)
+  assert.match(financePlanner,/\.finance-bank-header \.plaid-connect[\s\S]*margin-bottom: 0 !important/)
   assert.match(financePlanner,/@media \(max-width: 768px\)[\s\S]*\.plaid-connect-disconnected \{ flex-wrap: wrap !important/)
+})
+
+test('Finance renders one admin bank menu above all view-specific controls', () => {
+  const root = financePlanner.slice(financePlanner.indexOf('<div className={`finance-root fade-in'))
+  assert.equal(financePlanner.match(/<PlaidConnect\b/g)?.length, 1)
+  const header = root.slice(0, root.indexOf('</header>'))
+  assert.match(header, /<LuxuryStyles \/>\s*\{!readOnly && <Suspense[^\n]*<header className="finance-bank-header"[^>]*><PlaidConnect/)
+  assert.match(header, /onSyncAvailableTransactions=\{\(\) => fetchActuals\(\{ requestBankUpdate:false \}\)/)
+  assert.match(header, /onTransactionsSync=\{\(\) => fetchActuals\(\{ requestBankUpdate:true \}\)/)
 })
