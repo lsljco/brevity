@@ -91,3 +91,18 @@ test('meeting packet and brief exclude matched cash arrivals and payments from r
  assert.equal(p.payables[0].amount,0);assert.equal(p.payables[0].plannedAmount,50)
  assert.equal(meetingBrief(p).metrics[2][1],744.01)
 })
+
+test('seven-day cash outlook is anchored to today even in a previous daily report',()=>{
+ const accounts=[{id:'a',name:'Operating',type:'checking',balance:1000,plaidAccountId:'bank'}]
+ const scheduled=['2026-12-29','2026-12-31','2027-01-02','2027-01-04','2027-01-05'].map((start,i)=>({id:String(i),name:'Bill '+i,acct:'a',type:i===2?'income':'expense',amount:[20,300,200,50,1000][i],freq:'once',start}))
+ const options={accounts,scheduled,mode:'previous',now:new Date('2026-12-29T16:00:00Z')}
+ for(const cadence of Object.keys(MEETING_POLICIES)){
+  const {week}=buildMeetingPacket({...options,cadence})
+  assert.equal(week.total,370)
+  assert.deepEqual(week.due.map(d=>d.date),['2026-12-29','2026-12-31','2027-01-04'])
+  assert.deepEqual(week.low,{date:'2026-12-31',balance:680})
+  assert.equal(week.days.length,7)
+ }
+ assert.equal(buildMeetingPacket({...options,accounts:[]}).week.low,null)
+ assert.equal(buildMeetingPacket({...options,accounts:[]}).week.total,null)
+})
