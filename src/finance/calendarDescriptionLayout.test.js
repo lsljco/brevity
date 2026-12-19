@@ -2,13 +2,18 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
-const financePlannerSource = readFileSync(new URL('./FinancePlanner.jsx', import.meta.url), 'utf8')
-
-test('iPad Cash Forecast entries wrap complete descriptions without obscuring amounts', () => {
-  assert.match(financePlannerSource, /@media \(max-width: 1366px\)/)
-  assert.match(financePlannerSource, /\.finance-calendar-description\s*\{[\s\S]*?white-space:\s*normal\s*!important/)
-  assert.match(financePlannerSource, /\.finance-calendar-description\s*\{[\s\S]*?overflow-wrap:\s*anywhere\s*!important/)
-  assert.match(financePlannerSource, /\.finance-calendar-amount\s*\{[\s\S]*?white-space:\s*nowrap\s*!important/)
-  assert.equal((financePlannerSource.match(/className="finance-calendar-description"/g) || []).length, 2)
-  assert.equal((financePlannerSource.match(/className="finance-calendar-amount"/g) || []).length, 2)
+const source = file => readFileSync(new URL(file, import.meta.url), 'utf8')
+test('forecast descriptions truncate visually, retaining full details and amount', () => {
+  const css = source('./CashDayGroup.css')
+  const label = css.match(/\.finance-calendar-description\s*\{([^}]+)\}/)[1]
+  assert.match(label,/white-space:\s*nowrap/)
+  assert.match(label,/text-overflow:\s*ellipsis/)
+  assert.match(css,/\.finance-calendar-amount\s*\{[^}]*white-space:\s*nowrap/)
+  const entry = source('./ForecastEntry.jsx')
+  assert.match(entry,/transactionDescription\(tx\)/)
+  assert.match(entry,/role="tooltip"/)
+  assert.match(entry,/onFocus=/)
+  for (const file of ['./FinancePlanner.jsx','./CashForecastAgenda.jsx']) {
+    assert.equal(source(file).match(/<ForecastEntry /g).length,2)
+  }
 })
