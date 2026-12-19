@@ -314,7 +314,7 @@ export default function ActualTxModal({ accountingCategories = [], tx, accounts,
     amount:            String(Math.abs(tx.amount || 0)),
     date:              tx.date || '',
     category:          tx.category || '',
-    originalStatement: tx.originalStatement || tx.original_description || tx.name || '',
+    originalStatement: tx.originalStatement || tx.original_description || tx.description || tx.name || '',
     notes:             tx.notes || '',
     tags:              (tx.tags || []).join(', '),
     needsReview:       tx.needsReview || '',
@@ -467,7 +467,7 @@ export default function ActualTxModal({ accountingCategories = [], tx, accounts,
                 value={form.originalStatement}
                 readOnly
                 aria-readonly="true"
-                rows={2}
+                rows={Math.min(8,Math.max(2,Math.ceil(form.originalStatement.length/36)))}
                 style={{ ...inputStyle, resize: 'vertical', lineHeight: 1.5 }}
                 placeholder="Bank transaction description"
               />

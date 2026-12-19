@@ -1,3 +1,4 @@
+import ForecastEntry from './ForecastEntry.jsx'
 import CashDayGroup from './CashDayGroup.jsx'
 import { cashDayGroups } from './cashDayGroups.js'
 import { readCachedRecord } from '../household/bankCache.js'
@@ -645,23 +646,7 @@ const LUXURY_CSS = `
 /* iPad calendar entries need the description and amount on separate lines.
    This preserves the complete statement text instead of collapsing it to an ellipsis. */
 @media (max-width: 1366px) {
-  .finance-calendar-event {
-    flex-direction: column !important;
-    align-items: stretch !important;
-    overflow: visible !important;
-    padding: 4px 5px !important;
-    line-height: 1.25 !important;
-  }
-  .finance-calendar-description {
-    white-space: normal !important;
-    overflow: visible !important;
-    text-overflow: clip !important;
-    overflow-wrap: anywhere !important;
-  }
-  .finance-calendar-amount {
-    align-self: flex-end !important;
-    white-space: nowrap !important;
-  }
+
   .cal-cell { min-height: 160px !important; }
 }
 
@@ -4150,7 +4135,9 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
     () => sortAndFilterTransactions(selDay ? actualsByDate?.[selDay] || [] : [], dayListOptions),
     [actualsByDate, selDay, dayListOptions],
   )
+  const openPlan = readOnly ? undefined : (tx,date)=>setSelTx({...tx,start:date,_occurrenceDate:date,_reviewVersion:captureFinanceReviewVersion()})
   const groupActions = {
+    openPlan,
     accounts,
     onEdit:readOnly ? undefined : onActualTxClick,
     onMatch:readOnly ? undefined : actual=>setManualMatch({actual}),
@@ -4401,46 +4388,32 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
                   status={tx=>approvedActualIds.has(tx.id)?'Reconciled':matchedActualIds.has(tx.id)?'Included in balance':'Posted'}/>)}
                 {sortAndFilterTransactions([...visiblePlans.map(tx=>({...tx,forecastSource:'plan'})),...(showActualPills?dayGroups.individual.map(tx=>({...tx,forecastSource:'actual'})):[])]).map(tx=>{
                   if(tx.forecastSource==='plan')return (
-                    <div className="finance-calendar-event" key={`plan-${tx.id}`}
+                    <ForecastEntry className="finance-calendar-event" key={`plan-${tx.id}`} tx={tx} date={key}
+                      status={forecastPlanPresentation(tx,pt).label || 'Projected'}
+                      amount={realized.has(tx.id) ? '$0 left' : tx.type==='income' ? '+'+fmtMoney(tx.amount) : tx.type==='transfer' ? (acctIdSet.has(tx.acct)?'→':'+')+fmtMoney(tx.amount) : '−'+fmtMoney(forecastPlanPresentation(tx,pt).amount)}
+                      onOpen={openPlan ? ()=>openPlan(tx,key) : undefined}
                       onDragOver={e=>{if(dragActual&&!readOnly){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='link'}}}
                       onDrop={e=>dropMatch(e,tx,key)}
                       draggable={!readOnly}
                       onDragStart={e => { if (readOnly) return; e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', tx.id); setDragTx({ tx:{ ...tx, _reviewVersion:captureFinanceReviewVersion() }, fromDate: key }) }}
                       onDragEnd={() => setDragTx(null)}
-                      onClick={e => { e.stopPropagation(); if (!readOnly) setSelTx({ ...tx, start:key, _occurrenceDate:key, _reviewVersion:captureFinanceReviewVersion() }) }}
                       style={{
-                        fontSize: 9, lineHeight: '14px', padding: '1px 4px', borderRadius: 3,
                         background: tx.type === 'income' ? 'rgba(197,164,109,0.18)' : tx.type === 'transfer' ? (acctIdSet.has(tx.acct) ? 'rgba(196,120,90,0.18)' : 'rgba(100,180,140,0.18)') : 'rgba(196,120,90,0.22)',
                         color: tx.type === 'income' ? '#C5A46D' : tx.type === 'transfer' ? (acctIdSet.has(tx.acct) ? '#E8967A' : '#7DCBA4') : '#E8967A',
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2,
-                        overflow: 'hidden', cursor: readOnly ? 'default' : 'pointer',
-                        opacity: showActualPills ? 0.6 : 1,
-                      }}>
-                      <span className="finance-calendar-description" title={transactionDescription(tx)}>{transactionDescription(tx)}</span>
-                      <small>{forecastPlanPresentation(tx,pt).label.trim().replace(/ ·$/, '')}</small>
-                      <span className="finance-calendar-amount" style={{ flexShrink: 0, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                        {realized.has(tx.id) ? `${fmtMoney(tx.amount)} · $0 remaining` : tx.type === 'income' ? `+${fmtK(tx.amount)}` : tx.type === 'transfer' ? (acctIdSet.has(tx.acct) ? `→${fmtK(tx.amount)}` : `+${fmtK(tx.amount)}`) : `(${fmtK(forecastPlanPresentation(tx,pt).amount)})`}
-                      </span>
-                    </div>
+                      }}/>
                   )
                   const isIncome=tx.amount<0
-                  const isTransfer=isTransferTransaction(tx)
+                  const status=approvedActualIds.has(tx.id)?'Reconciled':matchedActualIds.has(tx.id)?(tx.pending?'Pending · matched':'Included in balance'):tx.pending?'Pending':isTransferTransaction(tx)?'Transfer':'Posted'
                   return (
-                      <div className="finance-calendar-event finance-calendar-event--actual" key={`actual-${tx.id}`}
-                        draggable={!readOnly} title="Drag onto a projection to match"
+                    <ForecastEntry className="finance-calendar-event finance-calendar-event--actual" key={`actual-${tx.id}`} tx={tx} date={key}
+                      status={status} amount={(isIncome?'+':'−')+fmtMoney(Math.abs(tx.amount))}
+                      onOpen={groupActions.onEdit ? ()=>groupActions.onEdit(tx) : undefined}
+                      draggable={!readOnly}
                         onDragStart={e=>{if(readOnly)return;e.stopPropagation();e.dataTransfer.effectAllowed='link';e.dataTransfer.setData('text/plain',tx.id);setDragTx(null);setDragActual(tx)}}
-                        onDragEnd={()=>setDragActual(null)} style={{
-                        fontSize: 9, lineHeight: '14px', padding: '1px 4px', borderRadius: 3,
-                        background: isIncome ? 'rgba(100,180,140,0.22)' : 'rgba(100,140,220,0.22)',
-                        color: isIncome ? '#7DCBA4' : '#90AADE',
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, overflow: 'hidden',
-                      }}>
-                        <span className="finance-calendar-description" title={transactionDescription(tx)}>{transactionDescription(tx)}</span>
-                      <small>{approvedActualIds.has(tx.id) ? '✓ Reconciled' : matchedActualIds.has(tx.id) ? (tx.pending ? 'Pending · matched' : '✓ Included in balance') : isTransfer ? 'Transfer' : ''}</small>
-                        <span className="finance-calendar-amount" style={{ flexShrink: 0, fontWeight: 600 }}>
-                          {isIncome ? `+${fmtK(Math.abs(tx.amount))}` : `(${fmtK(forecastPlanPresentation(tx,pt).amount)})`}
-                        </span>
-                      </div>
+                        onDragEnd={()=>setDragActual(null)}
+                      style={{background:isIncome?'rgba(100,180,140,.22)':'rgba(100,140,220,.22)',color:isIncome?'#7DCBA4':'#90AADE'}}>
+                      {tx.pending ? <small aria-label={status}>◷</small> : matchedActualIds.has(tx.id) ? <small aria-label={status}>✓</small> : null}
+                    </ForecastEntry>
                   )
                 })}
               </div>
