@@ -14,8 +14,8 @@ export default function SpendingReview({accounts,allAccounts,categoryCatalog,acc
  const row=model.rows.find(r=>r.id===selected)
  const run=async(fn)=>{setBusy(true);setError('');try{await fn()}catch(e){setError(e.message)}finally{setBusy(false)}}
  const select=row=>{setSelected(row.id);setAssigning(false);setNotes(row.review?.notes||'');setStatus(row.review?.status||'reviewed');setAmount(String(row.exceptionAmount||row.amount))}
- return <div className="spending-workspace"><header><p className="life-eyebrow">Finance · Spending review</p><h1>Know where the money went.</h1><p>{period.from} through {period.to} · {accounts.length} selected accounts</p></header>
- <SpendingAccountabilityPanel exportNotes={[`${period.from} through ${period.to}`,`Accounts: ${accounts.map(a=>a.name).join(', ')}`]} model={model} onSelect={select}/>
+ return <div className="spending-workspace"><header><h1>Spending Review</h1><p>Review charges outside your plan and transactions that need a category.</p></header>
+ <SpendingAccountabilityPanel exportNotes={[`${period.from} through ${period.to}`,`Accounts: ${accounts.map(a=>a.name).join(', ')}`]} model={model} showHeading={false} onSelect={select}/>
  {row&&<section ref={detailRef} tabIndex={-1} className="spending-editor" aria-label="Review spending exception"><h2>{row.name} · {fmtMoney(row.amount)}</h2><p>{row.date} · {row.accountName} · {row.reason}</p>
  {row.categoryReason&&<p>{row.categoryReason}{row.category==='Uncategorized'&&row.categorySuggestion?` Bank suggestion: ${row.categorySuggestion}.`:''}</p>}
  {row.matchedPlanId&&<div className="spending-evidence"><h3>{row.exceptionAmount===0?'This payment is covered':'Projected payment found'}</h3><p>Projected: {fmtMoney(row.plannedAmount)} · Bank charge: {fmtMoney(row.amount)} · Difference: {fmtMoney(row.amountVariance)}</p><p>{row.exceptionAmount===0?'Brevity recognized this payment automatically. No spending exception needs your approval.':`Only ${fmtMoney(row.exceptionAmount)} exceeds the available budget. The full payment is not an extra expense.`}</p></div>}
