@@ -1,0 +1,125 @@
+/* Shared by the Budget tab and the meeting packet. Size to the pane beside the sidebar. */
+.fm-budget-actual.budget-comparison {
+  --line: rgba(211,189,146,.16);
+  --accent: var(--gold,#d1b177);
+  --dim: #bcb9b2;
+  container: comparison / inline-size;
+  color-scheme: dark;
+  color: #eeeae2;
+  background: #191918;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.budget-comparison *, .budget-comparison {box-sizing:border-box}
+.budget-comparison :is(.fm-budget-title,.bc-review) {
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+  padding:16px 20px;justify-content:flex-start;
+}
+.budget-comparison .fm-budget-title h2,.budget-comparison .bc-review h3 {
+  margin:0 auto 0 0;font:400 25px var(--font-serif,Georgia);color:#faf7f1;
+}
+.budget-comparison .fm-budget-title .finance-export {margin:0;width:auto}
+.budget-comparison .bc-review {border-top:1px solid var(--line);padding-bottom:0}
+.budget-comparison .bc-review h3 {font:600 15px var(--font,sans-serif);color:var(--accent)}
+.budget-comparison.fm-budget-actual :is(button,select,input,summary) {
+  color:var(--accent);background:#222220;border:1px solid var(--line);
+  border-radius:9px;font:inherit;padding:9px 12px;cursor:pointer;
+  margin:0;min-height:42px;max-width:100%;
+}
+.budget-comparison.fm-budget-actual :is(select,input) {
+  min-width:0;width:100%;color:#f6f3ed;background:#30302e;font-size:14px;
+}
+.budget-comparison :is(button,summary):hover {filter:brightness(1.2)}
+.budget-comparison button:disabled {opacity:.55;cursor:default}
+.budget-comparison :focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.budget-comparison .fm-packet-controls {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(178px,100%),1fr));
+  padding:16px 20px;gap:12px;margin:0;background:#24231f;border-block:1px solid var(--line);
+}
+.budget-comparison .fm-packet-controls label {min-width:0;color:#d5cbbc;font-size:12px;display:grid;gap:5px}
+.budget-comparison > p,.budget-comparison > small {
+  display:block;color:var(--dim);font-size:12px;line-height:1.55;padding:14px 20px;margin:0;
+}
+.budget-comparison .fm-packet-table {
+  margin:0;max-height:64vh;overflow:auto;scrollbar-color:#937f58 #201f1d;
+}
+.budget-comparison table.financial-sort-table {
+  border-collapse:separate;border-spacing:0;width:100%;text-align:left;
+  font-size:14px;font-variant-numeric:tabular-nums;color:inherit;
+}
+.budget-comparison .financial-sort-table :is(th,td) {
+  min-width:0;padding:12px 14px;vertical-align:middle;border:0;
+  border-bottom:1px solid var(--line);overflow-wrap:normal;
+}
+.budget-comparison .financial-sort-table th {
+  position:sticky;top:0;z-index:2;background:#242423;color:var(--accent);
+  padding-block:4px;font-size:12px;letter-spacing:.055em;text-transform:uppercase;
+}
+.budget-comparison.fm-budget-actual th .financial-column-sort {
+  background:none;border:0;text-transform:inherit;letter-spacing:inherit;
+  padding:0;white-space:nowrap;gap:4px;font-weight:600;
+}
+.budget-comparison .financial-column-sort span {font-size:0}
+.budget-comparison .financial-column-sort span::after {content:'↕︎';font:14px Arial;opacity:.65}
+.budget-comparison [aria-sort=ascending] span::after {content:'↑';opacity:1}
+.budget-comparison [aria-sort=descending] span::after {content:'↓';opacity:1}
+.budget-comparison .bc-table :is(td,th):not(:first-child) {text-align:right;white-space:nowrap}
+.budget-comparison .bc-table :is(td,th):first-child {background:#222221;width:32%;padding-left:20px;overflow-wrap:anywhere}
+.budget-comparison .bc-table :is(td,th):last-child {padding-right:20px}
+.budget-comparison .bc-table .bc-actual,.budget-comparison .bc-table th:nth-child(3) {background:#2e2a22;color:#e2c58f;font-weight:600}
+.budget-comparison .bc-table tbody tr:hover td {background:#302d25}
+.budget-comparison.fm-budget-actual .bc-table button.bc-name {
+  text-align:left;color:inherit;display:flex;align-items:center;gap:9px;
+  background:none;border:0;padding:0;line-height:1.4;min-height:40px;width:100%;white-space:normal;
+}
+.budget-comparison .bc-name::before {content:'';border:solid var(--accent);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);width:6px;height:6px;flex:none}
+.budget-comparison .bc-name[aria-expanded=true]::before {transform:rotate(45deg)}
+.budget-comparison .bc-table ul {padding:0;margin:6px 0;list-style:none;color:var(--dim);font-size:12px}
+.budget-comparison .bc-table li {padding:8px 0;border-top:1px solid var(--line)}
+.budget-comparison :is(.bc-muted,.bc-status,.bc-kind) {font-size:12px;color:var(--dim)}
+.budget-comparison :is(.bc-status,.bc-kind) {display:block}
+.budget-comparison .bc-kind {padding-left:16px}
+.budget-comparison .bc-table progress {
+  display:block;appearance:none;border:0;border-radius:4px;background:#48453f;
+  width:76px;height:5px;margin:6px 0 0 auto;overflow:hidden;
+}
+.budget-comparison progress::-webkit-progress-bar {background:transparent}
+.budget-comparison progress::-webkit-progress-value {background:var(--fill,var(--accent))}
+.budget-comparison progress::-moz-progress-bar {background:var(--fill,var(--accent))}
+.budget-comparison .bc-over {--fill:#efa18b}
+.budget-comparison .bc-above {--fill:#9bcbb1}
+.budget-comparison .bc-table :is(.bc-over,.bc-above) :is(td:last-child,.bc-status) {color:var(--fill)}
+.budget-comparison .bc-unclassified td {overflow-wrap:anywhere}
+.budget-comparison .bc-unclassified td:is(:first-child,:nth-child(4)) {white-space:nowrap}
+.budget-comparison .bc-unclassified td:last-child {min-width:185px;width:26%}
+.budget-comparison .bc-unclassified td select {margin-bottom:6px}
+@container comparison (max-width:800px) {
+  .budget-comparison .financial-sort-table :is(td,th) {padding-inline:9px}
+  .budget-comparison .bc-table :is(td,th):first-child {width:29%;padding-left:12px}
+  .budget-comparison .bc-table :is(td,th):last-child {padding-right:12px}
+  .budget-comparison table.financial-sort-table {font-size:13px}
+  .budget-comparison .bc-table th {font-size:11px;letter-spacing:0}
+  .budget-comparison .fm-packet-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container comparison (max-width:640px) {
+  .budget-comparison .bc-table,.budget-comparison .bc-table :is(thead,tbody) {display:block}
+  .budget-comparison .bc-table thead {position:sticky;top:0;background:#242423;z-index:3}
+  .budget-comparison .bc-table thead tr {display:flex;flex-wrap:wrap}
+  .budget-comparison .bc-table thead tr th {position:static;width:auto!important;flex:auto;padding:0 5px!important;text-align:center!important}
+  .budget-comparison .bc-table tbody tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line)}
+  .budget-comparison .bc-table tbody tr td {padding:9px 14px;text-align:left;white-space:normal;border:0;overflow-wrap:anywhere}
+  .budget-comparison .bc-table tbody tr td:first-child {grid-column:1/-1;width:auto;padding:4px 14px}
+  .budget-comparison td[data-label]::before {content:attr(data-label);display:block;font-size:11px;color:var(--dim);margin-bottom:3px;font-weight:400}
+  .budget-comparison .bc-table progress {margin-left:0}
+  .budget-comparison .bc-table .bc-status {display:inline;margin-left:4px;white-space:nowrap}
+  .budget-comparison .fm-packet-controls {padding:12px}
+}
+@container comparison (max-width:390px) {
+  .budget-comparison .fm-packet-controls {grid-template-columns:minmax(0,1fr)}
+}
