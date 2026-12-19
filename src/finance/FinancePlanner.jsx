@@ -2519,7 +2519,10 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   return (
     <div className={`finance-root fade-in${view === 'dashboard' ? '' : ' finance-scroll'}`}>
       <LuxuryStyles />
-      {!readOnly && <Suspense fallback={<p role="status">Loading bank controls…</p>}><header className="finance-bank-header" aria-label="Bank updates"><PlaidConnect onAccountsSync={handlePlaidSync} onTransactionsSync={() => fetchActuals({ requestBankUpdate:true })} onSyncAvailableTransactions={() => fetchActuals({ requestBankUpdate:false })} onRecoverTransactions={() => fetchActuals({ recoverHistory:true })} onReviewAccountLinks={openBankReview} /></header></Suspense>}
+      {!readOnly && <Suspense fallback={<p role="status">Loading bank controls…</p>}><header className="finance-bank-header" aria-label="Bank updates"><PlaidConnect onAccountsSync={handlePlaidSync} onTransactionsSync={() => fetchActuals({ requestBankUpdate:true })} onSyncAvailableTransactions={() => fetchActuals({ requestBankUpdate:false })} onRecoverTransactions={() => fetchActuals({ recoverHistory:true })} onReviewAccountLinks={()=>{
+          setAccountSection('balances')
+          setView('accounts')
+        }} /></header></Suspense>}
 
       {view==='accounting'&&<AccountingWorkspace onEditBankTransaction={openActualTxModal} transactionEditorOpen={Boolean(selActualTx)||showTransactionRules} data={data} actuals={retainedActuals} rules={txRules} budget={dailyBudget} overrides={txOverrides} readOnly={readOnly} vendors={vendorDirectory?.vendors||[]} onRules={initial=>{setTransactionRuleInitial(initial);setShowTransactionRules(true)}} onExpand={updates=>{
         if(JSON.stringify(loadSavedValue('lslj_tx_rules_v1',[]))!==JSON.stringify(storedTxRules))throw Error('Rules changed. Refresh before updating.')
