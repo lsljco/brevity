@@ -1,3 +1,4 @@
+import {budgetActivity} from './budgetActivity.js'
 import {displayPlan,planCategory} from './financeIdentity.js'
 import {policyCategory} from './cashSourceIdentity.js'
 import {resolveCategory,storedCategoryCatalog} from './categoryCatalog.js'
@@ -8,7 +9,7 @@ const words=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').tr
 
 export function prepareBudgetActuals(data){
  const catalog=data.categoryCatalog||storedCategoryCatalog()
- const actuals=(data.actuals||[]).map(tx=>{
+ const actuals=budgetActivity(data.actuals).map(tx=>{
   const category=resolveCategory(tx.managementCategory||tx.category||tx.cat||'Uncategorized',catalog)
   return {...tx,reportCategory:category}
  })

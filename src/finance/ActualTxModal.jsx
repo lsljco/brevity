@@ -574,6 +574,13 @@ export default function ActualTxModal({ accountingCategories = [], tx, accounts,
               <span style={{ fontSize: 10, color: '#888884' }}>Split changes are unavailable in this reviewed metadata editor.</span>
             </div>
 
+            {!tx.pending&&Number(tx.amount)>0&&/^\d{4}-\d{2}-\d{2}$/.test(tx.date)&&Number.isFinite(Date.parse(tx.date))&&<label style={labelStyle}>Earlier budget month (optional)
+              <input aria-label="Earlier budget month" type="month" style={inputStyle}
+                max={new Date(Date.parse(tx.date+'T12:00:00Z')-(Number(tx.date.slice(-2))*86400000)).toISOString().slice(0,7)}
+                value={form.tags.split(',').map(s=>s.trim()).find(s=>/^Budget month \d{4}-\d{2}$/.test(s))?.slice(-7)||''}
+                onChange={e=>set('tags',[...form.tags.split(',').map(s=>s.trim()).filter(s=>s&&!/^Budget month /.test(s)),...(e.target.value?['Budget month '+e.target.value]:[])].join(', '))}/>
+              <small>Applies spending to the earlier budget. The bank posting date stays unchanged.</small>
+            </label>}
             {/* Notes */}
             <div style={sectionStyle}>
               <label style={labelStyle}>Notes</label>

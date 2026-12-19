@@ -250,7 +250,12 @@ export async function prepareDirectProposal({input,session,permissions,repositor
   const requested=Array.isArray(input?.operations)?input.operations:input?.operation?[input.operation]:[]
   const acceptingCategories=requested.length===1 && requested[0]?.type==='transaction.bulk.update' &&
     Array.isArray(requested[0].payload?.acceptedCategories) && !('category' in requested[0].payload) && !('vendorId' in requested[0].payload)
-  if(!acceptingCategories && (!requested.length||requested.some(operation=>!DIRECT_REVIEW_TYPES.has(operation?.type)))){
+  // Explicit category edits still require source-version checks, current
+  // permissions, a dry run and the existing confirmation and undo workflow.
+  const bulk=requested.length===1&&requested[0]?.type==='transaction.bulk.update'?requested[0].payload:null
+  const changingCategory=bulk&&typeof bulk.category==='string'&&bulk.category.trim()&&bulk.category.length<=120&&
+    Object.keys(bulk).every(k=>['category','transactionIds','sourceVersion'].includes(k))
+  if(!changingCategory && !acceptingCategories && (!requested.length||requested.some(operation=>!DIRECT_REVIEW_TYPES.has(operation?.type)))){
     throw Object.assign(new Error('This direct editor is not connected to a supported Action Mode change.'),{code:'INVALID_ACTION'})
   }
   let proposal

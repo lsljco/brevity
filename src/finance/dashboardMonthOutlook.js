@@ -36,6 +36,7 @@ export function matchForecastActivity({accounts,scheduled,actuals,from,end,today
  // Named transfers that fulfill a schedule item are cash movement for this
  // account selection. The original records remain transfers in the ledger.
  const scopeTransfers = transfersCrossingCashScope(accounts,active)
+ for(const t of active)if(t.groceryFunding&&scopeTransfers.has(t.id))budgetedIds.add(t.id)
  const plannedFunding = active.filter(t=>isTransferTransaction(t)&&scopeTransfers.has(t.id)&&budgetedIds.has(t.id))
  const serviceMatches = new Set(),servicePlans=new Map()
  for (const [date,point] of forecast) {

@@ -1,3 +1,4 @@
+import {budgetActivity} from './budgetActivity.js'
 import {accountingBudgetSources} from './budgetAccountingCategories.js'
 import {resolveCategory,storedCategoryCatalog} from './categoryCatalog.js'
 import {acceptedByRule} from './transactionRules.js'
@@ -24,7 +25,7 @@ export function buildSpendingAccountability({accounts=[],allAccounts=accounts,ca
   // Resolve identity before restricting the report. Unknown sources belong only in All.
   const links=buildUniquePlaidAccountMap(allAccounts),accountIds=new Set(accounts.map(a=>a.id))
   const showUnknown=allAccounts.every(a=>accountIds.has(a.id))
-  const unique=[...new Map(actuals.filter(t=>t?.id&&!t._deleted&&(links[t.accountId]?accountIds.has(links[t.accountId]):showUnknown)).map(t=>[t.id,t])).values()]
+  const unique=[...new Map(budgetActivity(actuals).filter(t=>t?.id&&!t._deleted&&(links[t.accountId]?accountIds.has(links[t.accountId]):showUnknown)).map(t=>[t.id,t])).values()]
   const through=period.to<today?period.to:today
   const canonical=name=>resolveCategory(name,categoryCatalog)
   const sources=accountingBudgetSources({
@@ -33,7 +34,15 @@ export function buildSpendingAccountability({accounts=[],allAccounts=accounts,ca
     // An individual manual override must not reclassify the forecast itself.
     actuals:unique.filter(t=>links[t.accountId]&&t.date<=through&&t._categorySource!=='reviewed'&&!t._acceptedCategory&&!t._ruleCategoryConflict)
   },through)
-  scheduled=sources.scheduled
+  // Preserve legacy targets with a broad category when the account's only
+  // activity still uses that category. Never redirect a specific grocery debit.
+  const originals=new Map(scheduled.map(p=>[p.id,p]))
+  scheduled=sources.scheduled.map(p=>{
+    const prior=originals.get(p.id)
+    if(prior?.cat!=='Food'||p.cat!=='Groceries')return p
+    const same=unique.filter(t=>links[t.accountId]===p.acct&&t.date>=startMonth+'-01'&&t.date<=period.to)
+    return same.some(t=>t.category==='Food')&&!same.some(t=>t.category==='Groceries')?prior:p
+  })
   const lines=buildBudgetLines(scheduled,budget,{accountIds}),owners=buildLegacyBudgetOwners(lines)
   const labels=new Map(sources.actuals.map(t=>[t.id,t.reportCategory]))
   let missingTargets=0,incomeTarget=0,expenseTarget=0,incomeLines=0

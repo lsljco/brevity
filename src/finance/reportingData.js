@@ -67,12 +67,19 @@ export function actualTransactionKind(transaction) {
 }
 
 export function isTransferTransaction(transaction) {
+  if(transaction?._budgetFunding&&transaction.groceryFunding&&transaction.amount>0)return false
   // Reviewed household distributions leave the managed household cash boundary.
   // Preserve the bank category and signed amount; only management reporting changes.
   if(transaction?.managementCategory==='Dividend Expense' && Number(transaction.amount)>0)return false
   const category = String(transaction?.category==='Uncategorized'&&transaction?._reviewSourceCategory ? transaction._reviewSourceCategory : transaction?.category || transaction?.cat || '').toLowerCase().replaceAll('_', ' ')
   const name = String(transaction?.name || transaction?.merchant_name || '').toLowerCase()
   const statement = String(transaction?.originalStatement || transaction?.original_description || '').toLowerCase()
+  // A numbered check identifies a debit, not a verified internal transfer.
+  // Retain it as an unresolved outflow until its purpose is reviewed.
+  if(Number(transaction?.amount)>0 && /^check\s*#\s*\d+$/i.test(name.trim()) &&
+     !/\bolb transfer\b/.test(statement) && transaction.type!=='transfer' &&
+     !transaction._acceptedCategory&&!transaction._ruleAppliedCategory&&transaction._categorySource!=='reviewed'&&
+     !/^transfers?$/i.test(transaction.category||''))return false
   // A purchase routed through a processor is not a bank-to-bank transfer.
   if (Number(transaction.amount)>0 && /\bpaypal purchase\b/.test(name+' '+statement) &&
       !/\b(olb transfer|person to person|p2p|money sent)\b/.test(name+' '+statement) &&

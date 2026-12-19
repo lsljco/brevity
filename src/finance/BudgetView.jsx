@@ -1,3 +1,4 @@
+import {budgetActivity} from './budgetActivity.js'
 import AnnualBudget from './AnnualBudget.jsx'
 import SortableFinancialTable from './SortableFinancialTable.jsx'
 import MeetingBudgetActual from './MeetingBudgetActual.jsx'
@@ -23,6 +24,8 @@ function loadBudget() {
 }
 
 export default function BudgetView({ accountingCategories, vendorOrder='', freshnessMessage='', freshnessStatus='unknown', unmappedActuals=[], includesUnmapped=false, allAccountMap={}, onReviewAccounts, data, plaidActuals = [], rawActuals=plaidActuals, legacyAccountId = '', initialMonth, onOpenTransactions, onOpenRecurring, onReviewBudgetChange, onReview, readOnly = false }) {
+  plaidActuals=useMemo(()=>budgetActivity(plaidActuals),[plaidActuals])
+  rawActuals=useMemo(()=>budgetActivity(rawActuals),[rawActuals])
   const hasActualsSnapshot = hasBudgetActualsSnapshot(rawActuals, freshnessStatus)
   const [budget, setBudget] = useState(loadBudget)
   const [period, setPeriod] = useState('monthly') // monthly | annual
