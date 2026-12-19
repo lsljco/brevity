@@ -1,3 +1,4 @@
+import ForecastEntry from './ForecastEntry.jsx'
 import CashDayGroup from './CashDayGroup.jsx'
 import { cashDayGroups } from './cashDayGroups.js'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -5,7 +6,7 @@ import {forecastPlanPresentation} from './forecastPlanPresentation.js'
 import { fmtMoney } from './projection.js'
 import { bankBalanceMovement, cashForecastSourceSeverity } from './calendarSemantics.js'
 import { isTransferTransaction } from './reportingData.js'
-import { sortAndFilterTransactions, transactionDescription } from './transactionList.js'
+import { sortAndFilterTransactions } from './transactionList.js'
 
 export function CashForecastIntro({ monthName, showBankActivity, error, freshnessMessage, freshnessStatus, balanceMessage, balanceStatus, excludedAccountCount = 0, unmappedTransactionCount = 0, balanceSource = 'stored account balances', balanceVerifiedLive = false, todayPlanUnresolved = false }) {
   const sourceSeverity = cashForecastSourceSeverity({ error, freshnessStatus, balanceStatus, unmappedTransactionCount })
@@ -48,7 +49,7 @@ export default function CashForecastAgenda({
     .map(cell => {
       const key = `${cell.year}-${String(cell.month + 1).padStart(2, '0')}-${String(cell.day).padStart(2, '0')}`
       const point = projection.get(key)
-      const planned = orderRows((point?.txns || []).filter(tx=>!showBankActivity || !forecastPlanPresentation(tx,point).matched).map(tx=>{const display=forecastPlanPresentation(tx,point);return {...tx,amount:display.matched?0:display.amount,forecastLabel:display.label}}))
+      const planned = orderRows((point?.txns || []).filter(tx=>!showBankActivity || !forecastPlanPresentation(tx,point).matched).map(tx=>{const display=forecastPlanPresentation(tx,point);return {...tx,scheduledItem:tx,amount:display.matched?0:display.amount,forecastLabel:display.label}}))
       const bank = orderRows(showBankActivity && key <= todayKey ? (actualsByDate?.[key] || []) : [])
       const postedBank = bank.filter(transaction => !transaction?.pending)
       const pendingBank = bank.filter(transaction => transaction?.pending)
@@ -120,14 +121,11 @@ export default function CashForecastAgenda({
       </div>
       {!chosen && earlierCount > 0 && <div className="finance-calendar-earlier"><button type="button" aria-expanded={showEarlier} onClick={() => setShowEarlier(value => !value)}>{showEarlier ? 'Hide' : 'Show'} earlier days ({earlierCount})</button></div>}
       {visibleDays.length > 0 ? visibleDays.map(day => {
-        const plannedPreview = day.planned.map(tx => ({ label:(tx.forecastLabel||'') + (tx.vendorName && tx.vendorName !== 'Unassigned' ? `${tx.vendorName} · ${transactionDescription(tx)}` : transactionDescription(tx)), amount:Number(tx.amount || 0), direction:tx.type }))
         const {groups,individual}=cashDayGroups(day.bank,day.planned.length)
-        const namedBankTransactions = individual.filter(transaction => transactionDescription(transaction))
-        const bankPreview = namedBankTransactions.map(transaction => {
-          const label = transactionDescription(transaction)
+        const bankPreview = individual.map(transaction => {
           const tags = [transaction?.pending ? 'Pending' : 'Posted', isTransferTransaction(transaction) ? 'Transfer' : ''].filter(Boolean)
-          return label ? `${tags.join(' · ')} · ${label}` : ''
-        }).filter(Boolean)
+          return {transaction,status:tags.join(' · ')}
+        })
         const selected = day.key === selectedDay
         const dateLabel = new Date(`${day.key}T12:00:00`).toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' })
         const plannedNetLabel = `${day.plannedNet >= 0 ? 'plus' : 'minus'} ${fmtMoney(Math.abs(day.plannedNet))}`
@@ -182,8 +180,9 @@ export default function CashForecastAgenda({
                     <strong>Net {day.plannedNet >= 0 ? '+' : '−'}{fmtMoney(Math.abs(day.plannedNet))}</strong>
                   </span>
                   <span className="finance-calendar-agenda-preview">
-                    {plannedPreview.map((item, index) => <span className="finance-calendar-agenda-item" key={index}><span>{item.label}</span><strong>{item.direction === 'income' ? '+' : item.direction === 'transfer' ? '' : '−'}{fmtMoney(Math.abs(item.amount))}</strong></span>)}
-                    {day.planned.length > plannedPreview.length && <small>+{day.planned.length - plannedPreview.length} more scheduled · tap for details</small>}
+                    {day.planned.map(item=><ForecastEntry key={item.id} className="finance-calendar-event" tx={item.scheduledItem} date={day.key}
+                      status={item.forecastLabel||'Projected'} amount={(item.type==='income'?'+':item.type==='transfer'?'':'−')+fmtMoney(Math.abs(item.amount))}
+                      onOpen={groupActions.openPlan?()=>groupActions.openPlan(item.scheduledItem,day.key):undefined}/>)}
                     {day.key <= todayKey && <small>Scheduled does not mean paid or received.</small>}
                   </span>
                 </span>
@@ -197,8 +196,11 @@ export default function CashForecastAgenda({
                   <span className="finance-calendar-agenda-preview">
                     {day.pendingBankCount > 0 && <small>Pending authorizations {day.pendingNet >= 0 ? '+' : '−'}{fmtMoney(Math.abs(day.pendingNet))} · excluded from posted movement</small>}
                     {groups.map(group=><CashDayGroup key={group.key} group={group} date={day.key} {...groupActions}/>)}
-                    {bankPreview.map((label, index) => <small key={`${label}-${index}`}>{label}</small>)}
-                    {individual.length > bankPreview.length && <small>+{individual.length - bankPreview.length} more bank transactions</small>}
+                    {bankPreview.map(({transaction:tx,status})=><ForecastEntry key={tx.id} className="finance-calendar-event finance-calendar-event--actual"
+                      tx={tx} date={day.key} status={status} amount={(tx.amount<0?'+':'−')+fmtMoney(Math.abs(tx.amount))}
+                      onOpen={groupActions.onEdit?()=>groupActions.onEdit(tx):undefined}>
+                      {tx.pending&&<small>Pending</small>}
+                    </ForecastEntry>)}
                   </span>
                 </span>
               )}
