@@ -157,9 +157,18 @@
   [data-finance-view] .cash-dates button[data-activity=true]::after {
     content:'';position:absolute;bottom:4px;left:calc(50% - 2px);background:var(--fin-gold);border-radius:50%;width:4px;height:4px;
   }
-  [data-finance-view] .finance-forecast-calendar .finance-calendar-event {min-height:32px}
+  .finance-root[data-finance-view] .finance-forecast-calendar button:is(.finance-calendar-event,.cash-posted-group) {
+    min-height:44px!important;
+  }
+  .finance-root[data-finance-view] .cal-cell button.finance-calendar-event .finance-calendar-description {
+    flex-basis:100%;
+  }
+  .finance-root[data-finance-view] .cash-date-picker button[aria-pressed=true] {
+    background:#393123;color:#f6d9a5;border-color:var(--fin-gold);
+  }
   [data-finance-view] .finance-ending-balance-edit {font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
   @container forecast-days (max-width:805px) {
+    [data-finance-view] .cash-date-picker {display:grid;gap:8px;min-width:0}
     [data-finance-view] .finance-forecast-calendar:has(.finance-calendar-mobile-agenda) :is(.finance-calendar-month-head,.finance-calendar-month-grid) {display:none!important}
     [data-finance-view] .finance-calendar-mobile-agenda {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
     [data-finance-view] .finance-calendar-mobile-agenda > [role=button] {
@@ -265,6 +274,18 @@
     [data-finance-view] .finance-account-row > div:nth-child(2) {flex-basis:100%!important}
     [data-finance-view] .finance-account-row > div:first-child {display:none!important}
   }
+  [data-finance-view] :is(.finance-meetings,.finance-account-link-controls,.ab-panel,.transaction-row-actions) button {
+    min-height:44px!important;
+  }
+  [data-finance-view] .finance-export-options > button {flex:0 0 auto;min-width:fit-content}
+  [data-finance-view] .finance-export-options > label {flex:1 1 150px}
+  [data-finance-view] .finance-export-options select {width:100%}
+  [data-finance-view] .scenario-table td:has(.scenario-income-description) {min-width:290px}
+  [data-finance-view] .scenario-table td:has(input[placeholder="Perm / Contract"]) {min-width:185px}
+  [data-finance-view] .worksheet-editor .recovery-fields {
+    grid-template-columns:repeat(auto-fit,minmax(min(398px,100%),1fr));
+  }
+  [data-finance-view] .worksheet-editor label {min-width:0}
   @media (pointer:coarse) {
     [data-finance-view] :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-size:16px!important}
     [data-finance-view] button:not(.finance-calendar-event),[data-finance-view] summary {min-height:44px!important}
