@@ -1,3 +1,4 @@
+import {variableBill} from './financeIdentity.js'
 import {buildAutoReconciliationReport} from './autoReconciliation.js'
 export const EXCEPTION_DISMISSALS_KEY='brevity_exception_dismissals_v1'
 export const canAcceptMatch=row=>!(row.plan.type==='expense'&&row.amountVariance<0)
@@ -5,7 +6,7 @@ export function buildExceptionMatchReport(input){
  const report=buildAutoReconciliationReport(input)
  const assessed=buildAutoReconciliationReport({...input,allowAmountVariance:true})
  const already=new Set([...report.suggestions,...report.ambiguous].map(row=>row.actual.id))
- const partial=assessed.suggestions.filter(row=>!canAcceptMatch(row)&&!already.has(row.actual.id))
+ const partial=assessed.suggestions.filter(row=>!already.has(row.actual.id)&&(!canAcceptMatch(row)||variableBill(row.plan,row.actual,Math.abs(row.timingDays))))
  const partialIds=new Set(partial.map(row=>row.actual.id))
  return {...report,suggestions:[...report.suggestions,...partial],unresolved:report.unresolved.filter(row=>!partialIds.has(row.id))}
 }
