@@ -30,15 +30,14 @@ export default function AnnualBudget({accountingCategories,month,year,onYear,acc
   const selected=detail&&sections.flatMap(s=>s.rows).find(row=>row.id===detail.id)
   return <section className="ab-panel" aria-label="Household budget">
     <div className="ab-head"><h2>{title}</h2>
-      <button onClick={onPlan}>Plan Grid</button>
+      <button onClick={onPlan}>Edit monthly targets</button>
       <FinanceExport report={report}/>
       <button className="ab-primary" onClick={()=>onActual()}>View Budget vs. Actuals</button>
     </div>
-    <div className="ab-meta"><div><small>Fiscal year</small><button aria-label="Previous budget year" disabled={year<=1000} onClick={()=>onYear(year-1)}>‹</button> Jan – Dec {year} <button aria-label="Next budget year" disabled={year>=9999} onClick={()=>onYear(year+1)}>›</button></div>
-      <div><small>Budget period</small>Monthly</div>
-      <div><small>Annual net income</small>{money.format(withTotal(net)[12]/100)}</div>
+    <div className="ab-meta"><div><small>Budget year</small><button aria-label="Previous budget year" disabled={year<=1000} onClick={()=>onYear(year-1)}>‹</button> Jan – Dec {year} <button aria-label="Next budget year" disabled={year>=9999} onClick={()=>onYear(year+1)}>›</button></div>
+      <div><small>Planned income minus expenses</small>{money.format(withTotal(net)[12]/100)}</div>
     </div>
-    <div className="ab-label"><strong>Profit and Loss</strong><span>Select an amount to see forecast items. A dash means no projection or target.</span>
+    <div className="ab-label"><strong>Planned income and expenses</strong><span>Select an amount to see forecast items. A dash means no projection or target.</span>
       <button onClick={()=>jump(anchor)}>Go to {months[anchor]}</button>
       <button onClick={()=>setClosed(Object.keys(closed).some(k=>closed[k])?{}:{income:true,expense:true})}>{Object.values(closed).some(Boolean)?'Expand all':'Collapse all'}</button>
     </div>

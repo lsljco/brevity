@@ -23,7 +23,7 @@ test('Accounting categories are editable without a vendor and reconciliation has
  await page.screenshot({path:info.outputPath('category-editor.png')})
  await dialog.getByRole('button',{name:'Review changes',exact:true}).click();await expect.poll(()=>prepared.length).toBe(1)
  expect(prepared[0].operation.type).toBe('finance.category.save');expect(prepared[0].operation.payload.name).toBe('Fuel');expect(prepared[0].operation.payload.vendorId).toBeUndefined();expect(executed).toHaveLength(0)
- await page.reload();await navigate(page,'Accounting');await page.getByRole('navigation',{name:'Accounting tabs'}).getByRole('button',{name:'Reconcile',exact:true}).click()
+ await page.reload();await navigate(page,'Accounting');await page.getByRole('navigation',{name:'Accounting tabs'}).getByRole('button',{name:'Match bank activity',exact:true}).click()
  await expect(page.getByRole('heading',{name:'Review your balances'})).toBeVisible();await expect(page.locator('.accounting-workspace .finance-export')).toHaveCount(1)
  await expect(page.getByRole('button',{name:'Review 0 recommended matches'})).toHaveCount(0)
  const exporter=page.locator('.accounting-workspace .finance-export');await exporter.locator('summary').click();await exporter.getByLabel('Export format').selectOption('csv');const downloaded=page.waitForEvent('download');await exporter.getByRole('button',{name:'Export',exact:true}).click();expect((await downloaded).suggestedFilename()).toMatch(/\.csv$/)

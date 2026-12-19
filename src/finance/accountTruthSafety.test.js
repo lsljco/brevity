@@ -20,8 +20,8 @@ test('account balances and household account structure have no manual mutation c
     'Click to set actual balance',
   ]) assert.equal(planner.includes(unsafeControl), false, `${unsafeControl} must remain unavailable`)
 
-  assert.match(planner, /Brevity never guesses when bank names differ/)
-  assert.match(planner, /reviewed link does not move money or change credentials/)
+  assert.match(planner, /same institution and last four digits/)
+  assert.match(planner, /compatiblePlaidAccountType\(acct, source\)/)
   assert.match(planner, /type:'finance\.account\.link'/)
   assert.match(planner, /payload:\{ plaidAccountId \}/)
   assert.match(planner, /title="Estimated cash after posted activity and pending holds; not a verified bank close"/)

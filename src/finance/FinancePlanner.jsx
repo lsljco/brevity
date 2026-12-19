@@ -1,3 +1,4 @@
+import FinanceDisclosure from './FinanceDisclosure.jsx'
 import ForecastEntry from './ForecastEntry.jsx'
 import CashDayGroup from './CashDayGroup.jsx'
 import { cashDayGroups } from './cashDayGroups.js'
@@ -1209,7 +1210,7 @@ function TxForm({ categoryOptions, tx, accounts, onSave, onCancel }) {
 
 
 // ── Main Component ──────────────────────────────────────────────────────────────
-function TransactionListControls({ options, onChange, showDateFilters = true, compact = false, categories = [] }) {
+function TransactionListControls({ options, onChange, showDateFilters = true, showSort = true, compact = false, categories = [] }) {
   const set = (key, value) => onChange(current => ({ ...current, [key]: value }))
   const directionLabels = ['description','vendor','category','status'].includes(options.sortBy)
     ? [['asc', 'A to Z'], ['desc', 'Z to A']]
@@ -1226,8 +1227,10 @@ function TransactionListControls({ options, onChange, showDateFilters = true, co
       <label style={{ display: 'grid', gap: 4 }}><span className="field-label">Maximum amount</span><input aria-label="Maximum amount" type="number" min="0" step="0.01" placeholder="Any" value={options.maxAmount} onChange={event => set('maxAmount', event.target.value)} style={inputStyle}/></label>
       {showDateFilters&&<label style={{ display: 'grid', gap: 4 }}><span className="field-label">From date</span><input aria-label="Filter from date" type="date" value={options.dateFrom} onChange={event => set('dateFrom', event.target.value)} style={inputStyle}/></label>}
       {showDateFilters&&<label style={{ display: 'grid', gap: 4 }}><span className="field-label">To date</span><input aria-label="Filter to date" type="date" value={options.dateTo} onChange={event => set('dateTo', event.target.value)} style={inputStyle}/></label>}
+      {showSort&&<>
       <label style={{ display: 'grid', gap: 4 }}><span className="field-label">Sort by</span><select aria-label="Sort transactions by" value={options.sortBy} onChange={event => set('sortBy', event.target.value)} style={inputStyle}><option value="description">Description</option><option value="vendor">Vendor</option><option value="amount">Amount</option><option value="date">Date</option><option value="category">Category</option><option value="status">Status</option></select></label>
       <label style={{ display: 'grid', gap: 4 }}><span className="field-label">Order</span><select aria-label="Transaction sort order" value={options.sortDirection} onChange={event => set('sortDirection', event.target.value)} style={inputStyle}>{directionLabels.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+      </>}
       <button type="button" onClick={()=>onChange({ ...DEFAULT_TRANSACTION_LIST_OPTIONS })} style={{ ...inputStyle, cursor: 'pointer', color: 'var(--gold)', whiteSpace: 'nowrap' }}>Reset</button>
     </section>
   )
@@ -1317,6 +1320,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const [transactionRuleInitial, setTransactionRuleInitial] = useState(null)
 
   // Primary view comes from App sidebar; form overlays are local
+  const [accountSection, setAccountSection] = useState('balances')
   const view    = formView ?? extView ?? 'dashboard'
   useEffect(()=>{if(view==='transactions'&&!transactionFilter?.scheduled)setShowActuals(true)},[view,transactionFilter?.scheduled])
   const setView = (v) => {
@@ -1326,6 +1330,11 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     }
     if (v === 'tx-form') { setFormView(v) }
     else { setFormView(null); setExtView?.(v) }
+  }
+
+  const openBankReview = () => {
+    setAccountSection('review')
+    setView('accounts')
   }
 
   const [calYear, setCalYear]   = useState(() => getHouseholdCalendarDate().getFullYear())
@@ -1493,8 +1502,10 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   // updates this screen through FINANCE_REFRESH_EVENT. Do not start a second
   // full-history transaction request every time Finance mounts.
 
-  const bankActivitySelected = showActuals && (view !== 'transactions' || Boolean(transactionFilter?.postedOnly))
-  const toggleActuals = () => { if(view==='transactions'){setTransactionFilter({postedOnly:true,label:'Bank Activity · Posted'});setTransactionListOptions({...DEFAULT_TRANSACTION_LIST_OPTIONS});setShowActuals(true)}else{setTransactionFilter(null);setShowActuals(v => !v)} }
+  const toggleActuals = () => {
+    setTransactionFilter(null)
+    setShowActuals(value => !value)
+  }
   const actualsFreshnessMessage = (() => {
     const checkedAt = actualsFreshness?.checkedAt ? getHouseholdDateTimeLabel(new Date(actualsFreshness.checkedAt)) : ''
     const lastFullSuccess = actualsFreshness?.lastFullSuccessAt ? getHouseholdDateTimeLabel(new Date(actualsFreshness.lastFullSuccessAt)) : ''
@@ -2132,8 +2143,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   const t = getHouseholdCalendarDate()
   const todayKey = getHouseholdDateKey()
   const totBal = fd.accounts.reduce((s, a) => s + parseFloat(a.balance || 0), 0)
-  const pt30  = proj.get(toISO(addDays(t, 30)))
-  const pt90  = proj.get(toISO(addDays(t, 90)))
+
 
   // 90-day minimum balance
   let minBal = Infinity, minDay = null
@@ -2454,7 +2464,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     }}>
       <i className="ti ti-filter" style={{ fontSize: 13, color: 'var(--brevity-gold)', flexShrink: 0 }} />
       <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--brevity-muted)', marginRight: 4, flexShrink: 0 }}>Accounts · select multiple</span>
-      {!['dashboard','budget','calendar','overview','daily-alignment'].includes(view) && <span className="finance-current-scope" aria-label={`Current Finance scope: ${financeScopeSummary}`} title={timeframeLabel(financeRange)}>{financePresetLabel}</span>}
+
 
       {/* All pill */}
       <button
@@ -2490,30 +2500,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
         )
       })}
 
-      {!['dashboard','calendar','overview','daily-alignment'].includes(view) && (
-        <>
-          {/* Cash Forecast owns its month-scoped bank-activity toggle. */}
-          <div style={{ width: 1, height: 18, background: 'rgba(255,255,255,0.12)', margin: '0 6px', flexShrink: 0 }} />
-          <button
-            onClick={toggleActuals}
-            disabled={actualsLoading}
-            aria-pressed={bankActivitySelected}
-            aria-label={view==='transactions'?'Show posted bank activity':`${showActuals ? 'Hide' : 'Show'} bank activity`}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 6,
-              padding: '4px 12px', borderRadius: 20, fontSize: 11, fontWeight: 600,
-              cursor: actualsLoading ? 'default' : 'pointer',
-              border: bankActivitySelected ? '1px solid rgba(197,164,109,0.55)' : '1px solid rgba(255,255,255,0.10)',
-              background: bankActivitySelected ? 'rgba(197,164,109,0.18)' : 'rgba(255,255,255,0.04)',
-              color: bankActivitySelected ? 'var(--brevity-gold)' : 'var(--brevity-muted)',
-              transition: 'all 0.15s',
-            }}>
-            <i className={`ti ${actualsLoading ? 'ti-loader-2' : 'ti-building-bank'}`}
-               style={{ fontSize: 12, animation: actualsLoading ? 'spin 0.8s linear infinite' : 'none' }} />
-            {actualsLoading ? 'Loading…' : 'Bank activity'}
-          </button>
-        </>
-      )}
+
 
       {/* Balance label when filtered */}
       {!allSelected && (
@@ -2532,8 +2519,11 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
   return (
     <div className={`finance-root fade-in${view === 'dashboard' ? '' : ' finance-scroll'}`}>
       <LuxuryStyles />
-      {!readOnly && <Suspense fallback={<p role="status">Loading bank controls…</p>}><header className="finance-bank-header" aria-label="Bank updates"><PlaidConnect onAccountsSync={handlePlaidSync} onTransactionsSync={() => fetchActuals({ requestBankUpdate:true })} onSyncAvailableTransactions={() => fetchActuals({ requestBankUpdate:false })} onRecoverTransactions={() => fetchActuals({ recoverHistory:true })} onReviewAccountLinks={() => setView('accounts')} /></header></Suspense>}
-      {!formView && ['accounts','transactions','accounting'].includes(view) && <Suspense fallback={<p>Loading account review…</p>}><AccountLinkReview allAccounts accounts={data.accounts} actuals={groupReviewActuals} categories={categoryOptions} onOpenTransaction={openActualTxModal} onReviewBulk={reviewBulkTransactions} onCreateRule={openRuleFromTransaction} sources={plaidAccountCandidates} scheduled={data.transactions} onLoadSources={loadAccountReviewSources} onReviewMatches={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} readOnly={readOnly} onReview={reviewAccountLink} onOpenAccounts={view==='accounts'?undefined:()=>setView('accounts')}/></Suspense>}
+      {!readOnly && <Suspense fallback={<p role="status">Loading bank controls…</p>}><header className="finance-bank-header" aria-label="Bank updates"><PlaidConnect onAccountsSync={handlePlaidSync} onTransactionsSync={() => fetchActuals({ requestBankUpdate:true })} onSyncAvailableTransactions={() => fetchActuals({ requestBankUpdate:false })} onRecoverTransactions={() => fetchActuals({ recoverHistory:true })} onReviewAccountLinks={()=>{
+          setAccountSection('balances')
+          setView('accounts')
+        }} /></header></Suspense>}
+
       {view==='accounting'&&<AccountingWorkspace onEditBankTransaction={openActualTxModal} transactionEditorOpen={Boolean(selActualTx)||showTransactionRules} data={data} actuals={retainedActuals} rules={txRules} budget={dailyBudget} overrides={txOverrides} readOnly={readOnly} vendors={vendorDirectory?.vendors||[]} onRules={initial=>{setTransactionRuleInitial(initial);setShowTransactionRules(true)}} onExpand={updates=>{
         if(JSON.stringify(loadSavedValue('lslj_tx_rules_v1',[]))!==JSON.stringify(storedTxRules))throw Error('Rules changed. Refresh before updating.')
         return stageDirectFinanceReview({summary:'Use Contains and both money directions for '+updates.length+' rules',storageKey:'lslj_tx_rules_v1',surfaceError:true,
@@ -2544,17 +2534,12 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
         return stageDirectFinanceReview({summary:'Change transaction rule priority',storageKey:'lslj_tx_rules_v1',surfaceError:true,
           operation:{type:'transaction.rule.reorder',description:'Highest priority first. '+ordered.slice(0,5).map((r,i)=>(i+1)+'. '+r.name).join(', '),payload:{priority:ordered.map(r=>r.id)}}})
       }} onReviewCategory={draft=>stageDirectFinanceReview({summary:draft.replaceCategory?`Delete ${draft.originalName} and move its transactions to ${draft.name}`:`${draft.id?'Update':'Add'} category: ${draft.name}`,storageKey:LS_KEY,operation:{type:'finance.category.save',targetId:draft.id,description:draft.replaceCategory?`Reassign ${draft.originalName} to ${draft.name} and remove the old category from choices.`:'Update this household category and retain linked history.',payload:{...(draft.replaceCategory?{replaceCategory:true}:{}),name:draft.name,description:draft.description,enabled:draft.enabled,...(draft.originalName?{category:draft.originalName}:{})}},surfaceError:true})} reconcile={<AutoReconciliationReport scheduled={data.transactions} actuals={plaidActuals||[]} accounts={data.accounts} accountIds={activeAcctIds} readOnly={readOnly} onReview={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} freshnessMessage={actualsFreshnessMessage}/>} recurring={<RecurringFinance vendorOrder={vendorOrder} scheduled={fd.transactions} actuals={filteredActuals} accounts={fd.accounts} accountMap={plaidIdToLocal} onReviewDiscovery={reviewDiscoveredRecurring} readOnly={readOnly} range={financeRange} onOpenScheduled={openScheduledTransactions}/>}/>}
-      {!isForm&&['dashboard','accounts','transactions'].includes(view)&&<div style={{padding:'0 24px'}}><FinanceExport buildReport={()=>({title:`${view} ${financeRange.from} to ${financeRange.to}`,notes:[financeAccountScopeLabel,actualsFreshnessMessage,balanceDataMessage,transactionFilter?.label||'','Bank amounts: positive = outflow; negative = inflow. Scheduled amounts use the Direction column.'],sections:view==='transactions'?[transactionSection(showActuals?transactionViewActuals:scheduledViewTransactions,fd.accounts,{scheduled:!showActuals})]:[recordsSection('Account balances',fd.accounts,['name','type','balance','plaidCurrentBalance','plaidAvailableBalance']),transactionSection(timeframeActuals,fd.accounts),recordsSection('Cash forecast',[...proj].filter(([date])=>date>=financeRange.from&&date<=financeRange.to).map(([date,p])=>({date,endingBalance:p.bal,netChange:p.delta}))) ]})}/></div>}
+      {view==='dashboard'&&<div style={{padding:'0 24px'}}>      <FinanceExport buildReport={()=>({title:`${view} ${financeRange.from} to ${financeRange.to}`,notes:[financeAccountScopeLabel,actualsFreshnessMessage,balanceDataMessage,transactionFilter?.label||'','Bank amounts: positive = outflow; negative = inflow. Scheduled amounts use the Direction column.'],sections:view==='transactions'?[transactionSection(showActuals?transactionViewActuals:scheduledViewTransactions,fd.accounts,{scheduled:!showActuals})]:[recordsSection('Account balances',fd.accounts,['name','type','balance','plaidCurrentBalance','plaidAvailableBalance']),transactionSection(timeframeActuals,fd.accounts),recordsSection('Cash forecast',[...proj].filter(([date])=>date>=financeRange.from&&date<=financeRange.to).map(([date,p])=>({date,endingBalance:p.bal,netChange:p.delta}))) ]})}/></div>}
 
-      {view==='daily-alignment'?<details className="fm-account-picker"><summary>Accounts · {financeAccountScopeLabel}</summary>{AccountFilterBar}</details>:!['scenario-modeling','calendar','accounting'].includes(view) && AccountFilterBar}
-      {!isForm&&['transactions','vendors','recurring','reporting'].includes(view)&&<section className="finance-vendor-controls" aria-label="Vendor views" style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',padding:'12px 24px'}}><label>Expense list order <select aria-label="Finance vendor sort" value={vendorOrder} onChange={e=>{setVendorOrder(e.target.value);setTransactionListOptions(options=>({...options,sortBy:e.target.value?'vendor':'amount',sortDirection:e.target.value||'desc'}))}}><option value="">Screen default</option><option value="asc">Vendor A–Z</option><option value="desc">Vendor Z–A</option></select></label><button onClick={()=>setView('vendors')}>Vendor directory</button><small>Sorting changes presentation, not bank balances.</small>{vendorDirectoryError&&<small role="status">Vendor labels unavailable: {vendorDirectoryError}</small>}</section>}
-      {!formView && view !== 'dashboard' && view !== 'overview' && view !== 'daily-alignment' && view !== 'scenario-modeling' && view !== 'calendar' && view !== 'budget' && view !== 'accounting' && <div style={{ padding: view === 'dashboard' ? '12px 28px 0' : '14px 28px 0' }}><FinanceTimeframe value={financeRange} onChange={setFinanceRange} compact /></div>}
-      {!formView && view === 'transactions' && unmappedActuals.length > 0 && (
-        <div role="status" style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:10, margin:'10px 28px 0', padding:'10px 13px', borderRadius:10, border:'1px solid rgba(232,150,122,.30)', background:'rgba(232,150,122,.08)', color:'var(--soft-white)', fontSize:11, lineHeight:1.45 }}>
-          <span><strong>Account-linkage status:</strong> {unmappedActuals.length} bank transaction{unmappedActuals.length === 1 ? '' : 's'} across all available history {unmappedActuals.length === 1 ? 'is' : 'are'} not linked to a unique Brevity account. {unmappedActuals.length === 1 ? 'It is' : 'They are'} excluded from account balances, reconstruction, and Cash Forecast totals; use the all-bank-activity ledger to review {unmappedActuals.length === 1 ? 'it' : 'them'}.</span>
-          {!allSelected && <button type="button" onClick={openAllBankActivity} style={{ border:'1px solid rgba(197,164,109,.35)', background:'rgba(197,164,109,.10)', color:'var(--gold)', borderRadius:9, padding:'7px 10px', cursor:'pointer', fontFamily:'inherit' }}>Open all bank activity</button>}
-        </div>
-      )}
+      {view==='daily-alignment'?<details className="fm-account-picker"><summary>Accounts · {financeAccountScopeLabel}</summary>{AccountFilterBar}</details>:!['scenario-modeling','calendar','accounting','accounts','vendors'].includes(view) && AccountFilterBar}
+      {!isForm&&['recurring','reporting'].includes(view)&&<section className="finance-vendor-controls" aria-label="Vendor views" style={{display:'flex',gap:12,alignItems:'center',flexWrap:'wrap',padding:'12px 24px'}}><label>Vendor order <select aria-label="Finance vendor sort" value={vendorOrder} onChange={e=>{setVendorOrder(e.target.value);setTransactionListOptions(options=>({...options,sortBy:e.target.value?'vendor':'amount',sortDirection:e.target.value||'desc'}))}}><option value="">Screen default</option><option value="asc">Vendor A–Z</option><option value="desc">Vendor Z–A</option></select></label><button onClick={()=>setView('vendors')}>Vendor directory</button>{vendorDirectoryError&&<small role="status">Vendor labels unavailable: {vendorDirectoryError}</small>}</section>}
+      {['transactions','spending-review','reporting','recurring'].includes(view) && <div style={{padding:'14px 28px 0'}}><FinanceTimeframe label="Date range" value={financeRange} onChange={setFinanceRange} compact /></div>}
+
 
       {/* ══════════ DASHBOARD ══════════ */}
       {view === 'overview' && <Suspense fallback={<p>Loading Finance overview.</p>}><FinanceOverview
@@ -3157,8 +3142,8 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       {/* ══════════ TRANSACTIONS ══════════ */}
       {view === 'transactions' && (
         <div className="finance-inner">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap:'wrap', gap:10, marginBottom: 12 }}>
-            <p style={{ fontSize: 14, fontWeight: 600 }}>
+          <div className="finance-workspace-heading">
+            <div><h1>Transactions</h1><p>
               {showActuals
                 ? transactionFilter?.realizedIncomeOnly
                   ? `${transactionViewActuals.length} posted income transaction${transactionViewActuals.length !== 1 ? 's' : ''}`
@@ -3166,10 +3151,11 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
                     ? `${transactionViewActuals.length} posted transaction${transactionViewActuals.length !== 1 ? 's' : ''}`
                   : `${transactionViewActuals.length} posted/pending transaction${transactionViewActuals.length !== 1 ? 's' : ''}`
                 : `${scheduledViewTransactions.length} scheduled transaction${scheduledViewTransactions.length !== 1 ? 's' : ''} · ${financeScopeSummary}`}
-            </p>
+            </p></div>
             <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
-              {showActuals&&!readOnly&&<button type="button" onClick={() => { setTransactionRuleInitial(null); setShowTransactionRules(true) }} style={{display:'flex',alignItems:'center',gap:7,padding:'8px 13px',cursor:'pointer',borderRadius:10,border:'1px solid rgba(197,164,109,.3)',background:'rgba(197,164,109,.08)',color:'var(--gold)',fontSize:12,fontWeight:600,fontFamily:'inherit'}}><i className="ti ti-wand" aria-hidden="true"/>Categorization rules{txRules.length ? ` · ${txRules.length}` : ''}</button>}
-              {showActuals&&!readOnly&&<button type="button" onClick={fetchActuals} disabled={actualsLoading} style={{display:'flex',alignItems:'center',gap:7,padding:'8px 13px',cursor:actualsLoading?'default':'pointer',borderRadius:10,border:'1px solid rgba(197,164,109,.3)',background:'rgba(197,164,109,.08)',color:'var(--gold)',fontSize:12,fontWeight:600,fontFamily:'inherit'}}><i className={`ti ${actualsLoading?'ti-loader-2':'ti-refresh'}`} style={{animation:actualsLoading?'spin .8s linear infinite':'none'}} aria-hidden="true"/>{actualsLoading?'Checking bank…':'Sync available transactions'}</button>}
+                    <FinanceExport buildReport={()=>({title:`${view} ${financeRange.from} to ${financeRange.to}`,notes:[financeAccountScopeLabel,actualsFreshnessMessage,balanceDataMessage,transactionFilter?.label||'','Bank amounts: positive = outflow; negative = inflow. Scheduled amounts use the Direction column.'],sections:view==='transactions'?[transactionSection(showActuals?transactionViewActuals:scheduledViewTransactions,fd.accounts,{scheduled:!showActuals})]:[recordsSection('Account balances',fd.accounts,['name','type','balance','plaidCurrentBalance','plaidAvailableBalance']),transactionSection(timeframeActuals,fd.accounts),recordsSection('Cash forecast',[...proj].filter(([date])=>date>=financeRange.from&&date<=financeRange.to).map(([date,p])=>({date,endingBalance:p.bal,netChange:p.delta}))) ]})}/>
+              {showActuals&&!readOnly&&<button type="button" onClick={() => { setTransactionRuleInitial(null); setShowTransactionRules(true) }} style={{display:'flex',alignItems:'center',gap:7,padding:'8px 13px',cursor:'pointer',borderRadius:10,border:'1px solid rgba(197,164,109,.3)',background:'rgba(197,164,109,.08)',color:'var(--gold)',fontSize:12,fontWeight:600,fontFamily:'inherit'}}><i className="ti ti-wand" aria-hidden="true"/>Manage rules</button>}
+
               {!readOnly && <button onClick={() => { setEditTx(null); setView('tx-form') }}
                 style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 16px', cursor: 'pointer', borderRadius: 10, border: 'none', background: '#C5A46D', color: 'white', fontSize: 13, fontWeight: 600, fontFamily: 'inherit' }}>
                 <i className="ti ti-plus" style={{ fontSize: 14 }} aria-hidden="true" /> Add transaction
@@ -3186,14 +3172,21 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
             </div>
           )}
 
-          <div className="finance-transaction-sources" aria-label="Transaction source" style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:12}}>
-            <button type="button" onClick={()=>openFilteredTransactions()} aria-pressed={showActuals&&!transactionFilter}>All bank transactions</button>
-            <button type="button" onClick={()=>openFilteredTransactions({postedOnly:true,label:'Bank Activity · Posted'})} aria-pressed={showActuals&&Boolean(transactionFilter?.postedOnly)}>Bank Activity · Posted</button>
-            <button type="button" onClick={()=>openScheduledTransactions()} aria-pressed={!showActuals}>Scheduled transactions</button>
-            <span>{financeAccountScopeLabel} · {financeRange.from} through {financeRange.to}</span>
+          <div className="finance-transaction-sources" aria-label={`Current Finance scope: ${financeScopeSummary}`} style={{display:'flex',gap:10,flexWrap:'wrap',marginBottom:12}}>
+            <button type="button" onClick={()=>openFilteredTransactions()} aria-pressed={showActuals&&!transactionFilter}>Bank transactions</button>
+            <button type="button" onClick={()=>openFilteredTransactions({postedOnly:true,label:'Posted bank activity'})} aria-pressed={showActuals&&Boolean(transactionFilter?.postedOnly)}>Posted only</button>
+            <button type="button" onClick={()=>openScheduledTransactions()} aria-pressed={!showActuals}>Scheduled activity</button>
+
           </div>
-          {!readOnly&&<RuleSuggestions planned={data.transactions} transactions={plaidActuals||[]} rules={txRules} overrides={txOverrides} establishedCategories={establishedCategories} accounts={data.accounts} directory={vendorDirectory} onRevise={reviseRuleSuggestion} onReview={reviewRuleSuggestions} onClose={()=>{}} onReviewTransaction={openActualTxModal}/>}
-          <TransactionListControls categories={[...filteredActuals.map(t=>t.category),...fd.transactions.map(t=>t.cat)]} options={transactionListOptions} onChange={options=>{setTransactionListOptions(options);setVendorOrder(options.sortBy==='vendor'?options.sortDirection:'')}}/>
+          {showActuals&&!readOnly&&<FinanceDisclosure label="Review suggested categories and vendors"><RuleSuggestions planned={data.transactions} transactions={plaidActuals||[]} rules={txRules} overrides={txOverrides} establishedCategories={establishedCategories} accounts={data.accounts} directory={vendorDirectory} onRevise={reviseRuleSuggestion} onReview={reviewRuleSuggestions} onClose={()=>{}} onReviewTransaction={openActualTxModal}/></FinanceDisclosure>}
+          {showActuals && unmappedActuals.length > 0 && <div className="spending-note">
+            <p>{unmappedActuals.length} imported transactions need an account link. They appear under All bank activity.</p>
+            <div className="finance-subnav">
+              <button type="button" onClick={openBankReview}>Review bank links</button>
+              {!allSelected&&<button type="button" onClick={openAllBankActivity}>Open all bank activity</button>}
+            </div>
+          </div>}
+          <TransactionListControls showDateFilters={false} showSort={!showActuals} categories={[...filteredActuals.map(t=>t.category),...fd.transactions.map(t=>t.cat)]} options={transactionListOptions} onChange={options=>{setTransactionListOptions(options);setVendorOrder(options.sortBy==='vendor'?options.sortDirection:'')}}/>
 
           {/* ── Monthly totals summary ── */}
           <div className="finance-summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12, marginBottom: 18 }}>
@@ -3259,17 +3252,22 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       {/* ══════════ ACCOUNTS ══════════ */}
       {view === 'accounts' && (
         <div className="finance-inner">
+          <header className="finance-workspace-heading">
+            <div><h1>Accounts</h1><p>Check balances and manage bank connections.</p></div>
+            <FinanceExport report={financeReport('Accounts',{accounts:data.accounts.map(({name,type,balance})=>({name,type,balance}))},[balanceDataMessage])}/>
+          </header>
+          <nav className="finance-subnav" aria-label="Account views">
+            <button type="button" aria-pressed={accountSection==='balances'} onClick={()=>setAccountSection('balances')}>Balances and connections</button>
+            <button type="button" aria-pressed={accountSection==='review'} onClick={()=>setAccountSection('review')}>Review bank activity</button>
+          </nav>
+          {accountSection==='review'?<Suspense fallback={<p>Loading account review…</p>}><AccountLinkReview allAccounts accounts={data.accounts} actuals={groupReviewActuals} categories={categoryOptions} onOpenTransaction={openActualTxModal} onReviewBulk={reviewBulkTransactions} onCreateRule={openRuleFromTransaction} sources={plaidAccountCandidates} scheduled={data.transactions} onLoadSources={loadAccountReviewSources} onReviewMatches={reviewReconciliationReport} onOpenPlanned={(tx,date)=>{setEditTx({...tx,start:date,_occurrenceDate:date});setView('tx-form')}} readOnly={readOnly} onReview={reviewAccountLink}/></Suspense>:<>
           {accountListSort.controls}
-          <Suspense fallback={<p>Loading source history…</p>}><AccountHistory accounts={accountListSort.sortRows(data.accounts)} actuals={plaidActuals || []} history={loadSavedValue('brevity_shared_state_meta_v1',{})?.lslj_finance_v9?.plaidBalanceHistory || []} readOnly={readOnly} onReview={input=>stageDirectFinanceReview({...input,surfaceError:true})}/></Suspense>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <p style={{ fontSize: 14, fontWeight: 600 }}>{data.accounts.length} account{data.accounts.length !== 1 ? 's' : ''}</p>
-          </div>
           <div role="note" style={{ marginBottom: 16, padding: '11px 14px', borderRadius: 11, border:allAccountsLinkedToCurrentBankSources?'1px solid rgba(125,203,164,.25)':'1px solid rgba(197,164,109,.22)', background:allAccountsLinkedToCurrentBankSources?'rgba(125,203,164,.07)':'rgba(197,164,109,.07)', color: 'var(--muted)', fontSize: 11, lineHeight: 1.5 }}>
             {allAccountsLinkedToCurrentBankSources
-              ? `All ${data.accounts.length} Brevity accounts are linked to verified bank sources. No action is required. Review link appears only if you select a different compatible source or Brevity detects an account that needs repair; additional accounts returned by the institution remain safely untracked.`
-              : 'Brevity never guesses when bank names differ. Map each existing Brevity account to one compatible returned bank account by institution and last four digits. The reviewed link does not move money or change credentials; Sync now imports the verified balance after approval.'}
+              ? `All ${data.accounts.length} Brevity accounts are linked to verified bank sources.`
+              : 'To link an account, choose a bank account with the same institution and last four digits.'}
           </div>
-          {plaidAccountCandidates.length === 0 && <div role="status" style={{marginBottom:16,padding:'10px 13px',borderRadius:10,border:'1px solid rgba(255,255,255,.10)',background:'rgba(255,255,255,.04)',color:'var(--muted)',fontSize:11,lineHeight:1.5}}>No current bank-account list is loaded on this screen. Return to the Finance Dashboard and choose Sync now, then use Review account links if Brevity cannot match the returned accounts.</div>}
+          {plaidAccountCandidates.length === 0 && <div role="status" style={{marginBottom:16,padding:'10px 13px',borderRadius:10,border:'1px solid rgba(255,255,255,.10)',background:'rgba(255,255,255,.04)',color:'var(--muted)',fontSize:11,lineHeight:1.5}}>Open Review bank activity and choose Load bank details to see available bank connections.</div>}
           {accountLinkError && <p role="alert" style={{margin:'0 0 14px',padding:'9px 12px',borderRadius:9,border:'1px solid rgba(196,120,90,.30)',background:'rgba(196,120,90,.09)',color:'#C4785A',fontSize:11}}>{accountLinkError}</p>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
             {accountListSort.sortRows(data.accounts).map(acct => {
@@ -3301,21 +3299,10 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
               </div>
             })}
           </div>
-          <div className="finance-card">
-            <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)', marginBottom: 12 }}>Combined balance forecast</p>
-            <div className="finance-accounts-forecast" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12 }}>
-              {[
-                { label: 'Current',    val: fmtMoney(totBal) },
-                { label: 'In 30 days', val: pt30 ? fmtMoney(pt30.bal) : '—' },
-                { label: 'In 90 days', val: pt90 ? fmtMoney(pt90.bal) : '—' },
-              ].map(m => (
-                <div key={m.label} role="button" tabIndex={0} title="Open forecast calendar" onClick={() => setView('calendar')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') setView('calendar') }} style={{ cursor: 'pointer' }}>
-                  <p style={{ margin: '0 0 3px', fontSize: 11, color: 'var(--muted)' }}>{m.label}</p>
-                  <p style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--gold)' }}>{m.val}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+          <FinanceDisclosure label="Balance history">
+            <Suspense fallback={<p>Loading source history…</p>}><AccountHistory accounts={accountListSort.sortRows(data.accounts)} actuals={plaidActuals || []} history={loadSavedValue('brevity_shared_state_meta_v1',{})?.lslj_finance_v9?.plaidBalanceHistory || []} readOnly={readOnly} onReview={input=>stageDirectFinanceReview({...input,surfaceError:true})}/></Suspense>
+          </FinanceDisclosure>
+          </>}
         </div>
       )}
 
@@ -3359,19 +3346,18 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
       {/* ══════════ REPORTING ══════════ */}
       {view === 'reporting' && (
         <div className="finance-inner">
+          <header className="finance-workspace-heading"><div><h1>Reporting</h1><p>Explore posted income and expenses for the selected dates.</p></div></header>
           <MonarchReports vendorOrder={vendorOrder} transactions={timeframeActuals} range={financeRange} onOpenTransactions={openFilteredTransactions} />
-          <div style={{ margin: '34px 0 18px', borderTop: '1px solid rgba(255,255,255,.08)', paddingTop: 26 }}>
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontWeight: 500 }}>Business Statements</h2>
-            <p style={{ margin: '5px 0 0', color: 'var(--muted)', fontSize: 12 }}>Profitability, liquidity, budget, and vendor analysis</p>
-          </div>
-          <ReportingView vendorOrder={vendorOrder}
+          <FinanceDisclosure label="Detailed statements and annual reports">
+            <ReportingView vendorOrder={vendorOrder}
             data={fd}
             proj={proj}
             plaidActuals={filteredActuals}
             legacyAccountId={data.accounts.find(account => /\boperating\s+account\b/i.test(String(account?.name || '')))?.id || data.accounts.find(account => account.id === 'a1')?.id || ''}
             onOpenTransactions={openFilteredTransactions}
             onOpenAccounts={() => setView('accounts')}
-          />
+            />
+          </FinanceDisclosure>
         </div>
       )}
 

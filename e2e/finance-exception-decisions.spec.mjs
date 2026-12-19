@@ -26,6 +26,7 @@ async function navigate(page){
  const nav=page.getByRole('complementary',{name:'Primary navigation'}),menu=page.getByRole('button',{name:'Menu',exact:true})
  if(page.viewportSize().width<=760&&await menu.getAttribute('aria-expanded')!=='true')await menu.click()
  await nav.getByRole('button',{name:'Finance',exact:true}).click();await nav.getByRole('button',{name:'Accounts',exact:true}).click()
+ await page.getByRole('button',{name:'Review bank activity',exact:true}).click()
  const collapse=page.getByRole('button',{name:'Collapse navigation',exact:true});if(await collapse.isVisible())await collapse.click()
 }
 test('bank groups open every transaction with search, pending filters and source-link review',async({page},info)=>{
