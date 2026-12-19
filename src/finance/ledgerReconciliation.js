@@ -1,4 +1,4 @@
-import {transferRoute} from './cashSourceIdentity.js'
+import {transferRoute,mortgageFundingMatches} from './cashSourceIdentity.js'
 import {buildUniquePlaidAccountMap,cashForecastScope} from './calendarSemantics.js'
 import {matchForecastActivity} from './dashboardMonthOutlook.js'
 import {meetingBudgetActual} from './meetingBudgetActual.js'
@@ -39,7 +39,7 @@ export function reconcileLedgerRows({accounts,scheduled,actuals,rows,budget={},t
  const links=buildUniquePlaidAccountMap(accounts)
  const byId=new Map(accounts.map(a=>[a.id,a]))
  const months=new Set(rows.map(t=>t.date?.slice(0,7)).filter(m=>m&&m<=today.slice(0,7)))
- const forecasts=new Map(),targets=new Map(),details=new Map(),budgeted=new Set()
+ const funding=new Map(),forecasts=new Map(),targets=new Map(),details=new Map(),budgeted=new Set()
  const cash=cashForecastScope(accounts,scheduled)
  const key=(id,m,d,c)=>JSON.stringify([id,m,d,norm(c)])
  if(months.size){
@@ -54,6 +54,22 @@ export function reconcileLedgerRows({accounts,scheduled,actuals,rows,budget={},t
    }
   }
   for(const [id,plan] of servicePlans)forecasts.set(id,'Forecast match · '+scheduled.find(p=>p.id===plan)?.name)
+  // The combined cash projection keeps the lender obligation open when both
+  // bank legs are in scope. The origin can still have funded that obligation.
+  for(const origin of cash.accounts){
+   const plans=cash.transactions.filter(p=>p.acct===origin.id&&p.type==='expense'&&/\b(?:mortgage|heloc)\b/i.test(p.name||''))
+   if(!plans.length)continue
+   const debits=ledger.filter(t=>links[t.accountId]===origin.id&&t.amount>0&&paired.has(t.id)&&plans.some(p=>mortgageFundingMatches(p,t)))
+   if(!debits.length)continue
+   const single=matchForecastActivity({accounts:[origin],scheduled:cash.transactions.filter(p=>p.acct===origin.id),actuals:ledger,from,end,today,budget})
+   const candidates=new Set(debits.map(t=>t.id))
+   for(const [date,point] of single.forecast)for(const r of point.realization||[]){
+    for(const leg of r.statuses)if(candidates.has(leg.actualId)){
+     const tx=debits.find(t=>t.id===leg.actualId)
+     funding.set(tx.id,(tx.pending?'Pending funding':'Funding transferred')+' · '+r.name+' · '+date+' · verify lender payment')
+    }
+   }
+  }
   for(const month of months)for(const a of accounts){
    const plans=scheduled.filter(p=>p.acct===a.id)
    if(!plans.length&&!Object.values(budget.categoryLimits||{}).some(l=>l.accountId===a.id)&&!Object.values(budget.lines||{}).some(l=>l.accountId===a.id))continue
@@ -84,9 +100,10 @@ export function reconcileLedgerRows({accounts,scheduled,actuals,rows,budget={},t
     label+=' · Grocery funding'+(target?' · '+target:'')
     if(target)budgeted.add(t.id)
    }
-   if(match)label+=' · '+match.replace('Pending match','Funding pending, lender payment unverified')
+   if(funding.has(t.id)){label+=' · '+funding.get(t.id);budgeted.add(t.id)}
+   else if(match)label+=' · '+match
    if(transferRoute(t)&&!paired.has(t.id))review=true
-  }else if(!category||/^(uncategorized|other|unknown)$/i.test(category)||t._ruleCategoryConflict){
+  }else if(!category||/^(uncategorized|other|unknown)$/i.test(category)||(t._ruleCategoryConflict&&!t._acceptedCategory&&t._categorySource!=='reviewed')){
    label='Review category';review=true
   }else if(!Number(t.amount)){label='No cash impact'}
   else if(direction==='income'&&!t.pending&&!isRealizedIncomeTransaction(t))label='Other credit'
@@ -97,7 +114,7 @@ export function reconcileLedgerRows({accounts,scheduled,actuals,rows,budget={},t
   }else label=match||'No account budget'
   if(match&&active.has(t.id)&&a)budgeted.add(t.id)
   if(match?.startsWith('Partial'))review=true
-  details.set(t.id,{label,review,account:a?.name||'Unknown account',paired:paired.has(t.id),match})
+  details.set(t.id,{label,review,account:a?.name||'Unknown account',paired:paired.has(t.id),funding:funding.has(t.id),match})
  }
  return {details,budgeted}
 }

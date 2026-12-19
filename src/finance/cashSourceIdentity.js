@@ -41,8 +41,10 @@ export function transfersCrossingCashScope(accounts, transactions) {
 }
 
 export function mortgageFundingMatches(plan, transaction) {
- return plan.type==='expense' && /\bmortgage\b/i.test(plan.name||'') &&
-  /^(?:mortgage|mortgage payment)$/i.test(transferRoute(transaction)?.memo.trim()||'')
+ if(plan.type!=='expense')return false
+ const memo=transferRoute(transaction)?.memo.trim()||''
+ if(/\bheloc\b/i.test(plan.name||''))return /^heloc(?: payment)?$/i.test(memo)
+ return /\bmortgage\b/i.test(plan.name||'')&&/^mortgage(?: payment)?$/i.test(memo)
 }
 
 // Keep policy types distinct even when several premiums share one carrier.

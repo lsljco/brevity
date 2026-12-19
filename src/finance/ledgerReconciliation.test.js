@@ -75,3 +75,20 @@ test('direct bulk category review requires valid source snapshot and eligible re
  await assert.rejects(review({...direct,pending:true}),/posted/)
  await assert.rejects(review(direct,2),/changed/)
 })
+test('paired lender funding is distinct from an actual mortgage or HELOC payment',()=>{
+ for(const name of ['Mortgage','HELOC']){
+  const accounts2=[accounts[0],{...accounts[1],activityOnly:false,name:'Projects'}]
+  const pair=[send,receive].map(t=>({...t,pending:true,name:'OLB Transfer from *000 to *001'+name}))
+  const result=reconcileLedgerRows({...data,accounts:accounts2,rows:pair,actuals:pair,scheduled:[{...scheduled[0],name,cat:'Housing',amount:70,start:today}]})
+  assert.equal(result.details.get('out').funding,true)
+  assert.match(result.details.get('out').label,/verify lender payment/)
+  assert.equal(result.details.get('in').funding,false)
+  assert.equal(result.budgeted.size,1)
+ }
+})
+test('accepted categories take precedence over stale conflicting rules',()=>{
+ const row={...direct,_ruleCategoryConflict:true,_acceptedCategory:'Groceries'}
+ const audit=reconcileLedgerRows({...data,rows:[row],actuals:[row]})
+ assert.equal(audit.details.get(row.id).review,false)
+ assert.ok(audit.budgeted.has(row.id))
+})
