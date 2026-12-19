@@ -1,3 +1,5 @@
+import CashDayGroup from './CashDayGroup.jsx'
+import { cashDayGroups } from './cashDayGroups.js'
 import { readCachedRecord } from '../household/bankCache.js'
 import SearchableInput from './SearchableInput.jsx'
 import {accountingCategoryOptions,mergeCategoryOptions,DEFAULT_TRANSACTION_CATEGORIES} from './categoryData.js'
@@ -4070,6 +4072,23 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
   const [dragOver,    setDragOver]   = useState(null)   // date string being hovered
   const [pendingMove, setPendingMove]= useState(null)   // { tx, fromDate, toDate }
   const [pendingScope, setPendingScope] = useState(null) // { action, original, updated?, occurrenceDate }
+  const editorPortal=useRef(null)
+  const editing=Boolean(selTx || pendingScope || pendingMove)
+  useEffect(()=>{
+    if(!editing || !window.visualViewport)return
+    const viewport=window.visualViewport
+    const resize=()=>{
+      const el=editorPortal.current
+      if(!el)return
+      el.style.setProperty('--editor-height',viewport.height+'px')
+      el.style.setProperty('--editor-top',viewport.offsetTop+'px')
+      if(el.contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest'})
+    }
+    resize()
+    viewport.addEventListener('resize',resize)
+    viewport.addEventListener('scroll',resize)
+    return ()=>{viewport.removeEventListener('resize',resize);viewport.removeEventListener('scroll',resize)}
+  },[editing])
   const [moveDate, setMoveDate] = useState('')
   useEffect(() => { setMoveDate(selTx?._occurrenceDate || selTx?.start || '') }, [selTx])
   const reconciliationByDate = useMemo(() => {
@@ -4131,6 +4150,17 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
     () => sortAndFilterTransactions(selDay ? actualsByDate?.[selDay] || [] : [], dayListOptions),
     [actualsByDate, selDay, dayListOptions],
   )
+  const groupActions = {
+    accounts,
+    onEdit:readOnly ? undefined : onActualTxClick,
+    onMatch:readOnly ? undefined : actual=>setManualMatch({actual}),
+  }
+  const [expandedDate,setExpandedDate] = useState(null)
+  const outstandingPlans = selectedPlannedTransactions.filter(tx=>!forecastPlanPresentation(tx,selPt).matched)
+  const detailGroups = cashDayGroups(selectedActualTransactions,outstandingPlans.length)
+  const canGroup = showActuals && detailGroups.groups.length > 0
+  const compactDay = canGroup && expandedDate !== selDay
+  const detailPlans = compactDay ? outstandingPlans : selectedPlannedTransactions
   const fmtDateLabel = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   const handleSave = async tx => {
     if (readOnly) return false
@@ -4172,7 +4202,7 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
   return (
     <div className="finance-forecast-shell" ref={forecastRef}>
       {!readOnly&&manualMatch&&<Suspense fallback={<p>Opening transaction match…</p>}><ManualMatchDialog {...manualMatch} projection={proj} scheduled={scheduled} actuals={plaidActuals||[]} accounts={accounts} onReview={onReviewManualMatch} onClose={()=>setManualMatch(null)}/></Suspense>}
-      {!readOnly && (selTx || pendingScope || pendingMove) && createPortal(<div className="finance-root finance-calendar-portal">
+      {!readOnly && (selTx || pendingScope || pendingMove) && createPortal(<div ref={editorPortal} className="finance-root finance-calendar-portal">
 
       {/* ── Edit transaction modal (overlay — stays above calendar) ── */}
       {!readOnly && selTx && (
@@ -4291,7 +4321,7 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
       <div className={selDay&&selPt?'finance-forecast-workspace has-selection':'finance-forecast-workspace'}>
       <div className="finance-forecast-calendar">
       <CashForecastBalanceBridge point={proj.get(todayStr)} />
-      <Suspense fallback={<p>Loading forecast days…</p>}><CashForecastAgenda vendorOrder={vendorOrder}
+      <Suspense fallback={<p>Loading forecast days…</p>}><CashForecastAgenda groupActions={groupActions} vendorOrder={vendorOrder}
         cells={cells}
         projection={proj}
         actualsByDate={actualsByDate}
@@ -4341,6 +4371,7 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
           const matchedActualIds = new Set([...matchedRows.map(row => row.actual.id),...Array.from(realized.values()).flatMap(row=>row.statuses.map(s=>s.actualId))])
           const approvedActualIds = new Set(matchedRows.filter(row=>row.approved).map(row=>row.actual.id))
           const visiblePlans = (pt?.txns || []).filter(tx => !matchedPlanIds.has(tx.id))
+          const dayGroups = cashDayGroups(showActualPills ? dayActuals : [],visiblePlans.length)
           return (
             <div key={key} role="button" tabIndex={0} data-date={key}
               aria-label={new Date(key+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}
@@ -4366,7 +4397,9 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
               <span className="finance-calendar-day-number" style={{ fontSize: 11, fontWeight: isToday ? 700 : 400, color: isToday ? 'var(--gold)' : cur ? 'var(--muted)' : 'rgba(136,136,132,0.55)', marginBottom: 3, display: 'block' }}>{day}</span>
               {/* Budgeted transaction pills (gold/red) — slightly muted when actuals are layered */}
               <div style={{display:'flex',flexDirection:'column',gap:2,flex:1}}>
-                {sortAndFilterTransactions([...visiblePlans.map(tx=>({...tx,forecastSource:'plan'})),...(showActualPills?dayActuals.map(tx=>({...tx,forecastSource:'actual'})):[])]).map(tx=>{
+                {dayGroups.groups.map(group=><CashDayGroup key={group.key} group={group} date={key} {...groupActions}
+                  status={tx=>approvedActualIds.has(tx.id)?'Reconciled':matchedActualIds.has(tx.id)?'Included in balance':'Posted'}/>)}
+                {sortAndFilterTransactions([...visiblePlans.map(tx=>({...tx,forecastSource:'plan'})),...(showActualPills?dayGroups.individual.map(tx=>({...tx,forecastSource:'actual'})):[])]).map(tx=>{
                   if(tx.forecastSource==='plan')return (
                     <div className="finance-calendar-event" key={`plan-${tx.id}`}
                       onDragOver={e=>{if(dragActual&&!readOnly){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='link'}}}
@@ -4460,14 +4493,18 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
           <details className="finance-forecast-day-filters"><summary>Sort and filter day activity</summary><TransactionListControls options={dayListOptions} onChange={setDayListOptions} showDateFilters={false} compact/></details>
           {!readOnly&&showActuals&&<p style={{fontSize:12,color:'var(--muted)'}}>Drag a bank transaction onto its projection, or choose “Match to projection” below.</p>}
 
+          {canGroup && <button type="button" className="finance-match-button" aria-expanded={!compactDay}
+            onClick={()=>setExpandedDate(compactDay ? selDay : null)}>
+            {compactDay ? 'Show individual transactions and matched plans' : 'Group posted transactions'}
+          </button>}
           {/* Planned transactions */}
-          {selPt.txns.length > 0 && (
+          {selPt.txns.length > 0 && (!compactDay || detailPlans.length > 0) && (
             <div>
               {selDay <= todayStr && (
                 <p style={{ margin: '0 0 6px', fontSize: 10, fontWeight: 600, color: 'var(--muted)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Planned</p>
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {selectedPlannedTransactions.map((tx, idx2) => (
+                {detailPlans.map((tx, idx2) => (
                   <div key={idx2}
                     onDragOver={e=>{if(dragActual&&!readOnly){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='link'}}}
                     onDrop={e=>dropMatch(e,tx,selDay)}
@@ -4523,7 +4560,8 @@ function CalendarView({ categoryOptions, scheduled=[], onReviewManualMatch, acco
                   )}
                   {hasActuals && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {selectedActualTransactions.map((tx, idx3) => {
+                      {compactDay && detailGroups.groups.map(group=><CashDayGroup key={group.key} group={group} date={selDay} {...groupActions}/>)}
+                      {(compactDay ? detailGroups.individual : selectedActualTransactions).map((tx, idx3) => {
                         const isIncome = tx.amount < 0
                         const isTransfer = isTransferTransaction(tx)
                         return (

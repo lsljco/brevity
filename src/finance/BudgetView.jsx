@@ -380,18 +380,19 @@ export default function BudgetView({ accountingCategories, vendorOrder='', fresh
                         ? MONTHS.map((_, mi) => (
                           <td key={mi} style={{ padding: '4px' }}>
                             {!readOnly && editCell?.lineId === line.id && editCell?.month === mi ? (
-                              <input type="number" autoFocus
+                              <input type="number" inputMode="decimal" autoFocus aria-label={line.name+' '+MONTHS[mi]+' budget'}
+                                onFocus={e=>e.currentTarget.scrollIntoView({block:'center',inline:'center'})}
                                 defaultValue={getCellVal(line, mi)}
                                 onBlur={e => { reviewCellVal(line, mi, e.target.value); setEditCell(null) }}
                                 onKeyDown={e => {
                                   if (e.key === 'Enter') e.currentTarget.blur()
                                   if (e.key === 'Escape') setEditCell(null)
                                 }}
-                                style={{ width: 64, textAlign: 'right', fontSize: 12, background: 'rgba(197,164,109,0.08)', border: '1px solid rgba(197,164,109,0.35)', borderRadius: 6, padding: '3px 6px', color: 'var(--white)', outline: 'none' }}
+                                style={{ width: 105, minHeight: 44, textAlign: 'right', fontSize: 16, background: 'rgba(197,164,109,0.08)', border: '1px solid rgba(197,164,109,0.35)', borderRadius: 6, padding: '3px 6px', color: 'var(--white)', outline: 'none' }}
                               />
                             ) : (
                               <div onClick={() => !readOnly && setEditCell({ lineId:line.id, month:mi })}
-                                style={{ cursor: readOnly ? 'default' : 'text', textAlign: 'right', fontSize: 12, padding: '3px 6px', borderRadius: 6,
+                                style={{ cursor: readOnly ? 'default' : 'text', textAlign: 'right', fontSize: 13, padding: '12px 6px', borderRadius: 6,
                                   color: getCellVal(line, mi) !== '' ? 'var(--white)' : 'rgba(255,255,255,0.15)',
                                   border: '1px solid transparent' }}
                                 onMouseEnter={e => { if (!readOnly) e.currentTarget.style.borderColor = 'rgba(255,255,255,0.12)' }}
