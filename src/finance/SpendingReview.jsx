@@ -5,8 +5,8 @@ import SpendingAccountabilityPanel from './SpendingAccountabilityPanel.jsx'
 import {fmtMoney} from './projection.js'
 import {getHouseholdDateKey} from './financeTime.js'
 
-export default function SpendingReview({accounts,scheduled,actuals,budget,reviews={},actions=[],period,onReview,onBudget,onTransaction,onReconcile,readOnly=false,budgetLegacyYear,budgetLegacyAccountId}){
- const model=useMemo(()=>buildSpendingAccountability({accounts,scheduled,actuals,budget,reviews,period,budgetLegacyYear,budgetLegacyAccountId}),[accounts,scheduled,actuals,budget,reviews,period,budgetLegacyYear,budgetLegacyAccountId])
+export default function SpendingReview({accounts,allAccounts,categoryCatalog,accountingCategories,scheduled,actuals,budget,reviews={},actions=[],period,onReview,onBudget,onTransaction,onReconcile,readOnly=false,budgetLegacyYear,budgetLegacyAccountId}){
+ const model=useMemo(()=>buildSpendingAccountability({accounts,allAccounts,categoryCatalog,accountingCategories,scheduled,actuals,budget,reviews,period,budgetLegacyYear,budgetLegacyAccountId}),[accounts,allAccounts,categoryCatalog,accountingCategories,scheduled,actuals,budget,reviews,period,budgetLegacyYear,budgetLegacyAccountId])
  const [selected,setSelected]=useState(null),[notes,setNotes]=useState(''),[owner,setOwner]=useState('Larry'),[due,setDue]=useState(getHouseholdDateKey()),[status,setStatus]=useState('reviewed'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[amount,setAmount]=useState(''),[effective,setEffective]=useState(()=>{const d=new Date(`${getHouseholdDateKey().slice(0,7)}-01T12:00:00Z`);d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,7)})
  const [assigning,setAssigning]=useState(false)
  const detailRef=useRef(null)
