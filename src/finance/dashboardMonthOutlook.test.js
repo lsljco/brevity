@@ -101,3 +101,54 @@ test('ledger checks use dashboard matches across months and exclude unmatched an
  const pending=row('pending','2026-11-22',300,'Utility',true)
  assert.ok(ledgerBudgetedIds({...opts,actuals:[pending],from:'2026-11-01',today:'2026-11-22'}).has('pending'))
 })
+
+
+test('December operating cash includes matched mortgage funding and income transfers once', () => {
+ const operating={...accounts[0],mask:'2200'}
+ const projects={...operating,id:'projects',plaidAccountId:'projects-bank',mask:'4607'}
+ const mortgage={...plans[1],id:'mortgage',name:'Mortgage',amount:11355.71,start:'2026-12-18'}
+ const payroll={...plans[0],name:'LJ Genesco Payroll',amount:684.03,start:'2026-12-19'}
+ const debit={...row('funding','2026-12-19',11355.71,'Pending: Telephone / OLB Transfer Debit OLB Transfer from *200 to *607Mortgage',true),category:'TRANSFER_OUT'}
+ const credit={...debit,id:'credit',accountId:'projects-bank',amount:-11355.71,category:'TRANSFER_IN'}
+ const income={...row('contribution','2026-12-19',-684.03,'OLB Transfer Credit OLB Transfer from *248 to *200LJ Genesco Income'),category:'TRANSFER_IN'}
+ const options={accounts:[operating],scheduled:[mortgage,payroll],actuals:[debit,credit,income],today:'2026-12-19',month:'2026-12'}
+ const dashboard=dashboardMonthOutlook(options)
+ assert.equal(dashboard.outlook.expense,11355.71)
+ assert.equal(dashboard.outlook.income,684.03)
+ assert.equal(dashboard.overdue.length,0)
+ assert.deepEqual(dashboard.expected.map(r=>[r.status,r.budgeted]),[['Pending · funding transfer',true]])
+ assert.equal(outlookSeries(dashboard,options.today).at(-1).outlook,dashboard.outlook.net)
+ assert.equal(ledgerBudgetedIds({...options,from:'2026-12-01'}).has(debit.id),true)
+
+ const posted={...debit,id:'posted',pending:false,pendingTransactionId:debit.id}
+ const cleared=dashboardMonthOutlook({...options,actuals:[debit,posted,credit,income]})
+ assert.equal(cleared.actual.expense,11355.71)
+ assert.equal(cleared.remaining.expense,0)
+
+ for (const actuals of [[debit,credit,income],[debit,income]]) {
+   const all=dashboardMonthOutlook({...options,accounts:[operating,projects],actuals})
+   assert.equal(all.outlook.expense,0)
+   assert.equal(all.overdue[0].name,'Mortgage')
+ }
+ for (const change of [{amount:11354.71},{name:'OLB Transfer from *200 to *607Savings'},{date:'2026-12-15'}]) {
+   const unmatched=dashboardMonthOutlook({...options,actuals:[{...debit,...change}]})
+   assert.equal(unmatched.outlook.expense,0)
+   assert.ok(unmatched.overdue.some(r=>r.name==='Mortgage'))
+ }
+})
+test('month plan lists every December income and expense independently of bank coverage',()=>{
+ const scheduled=[
+   {...plans[0],start:'2026-12-01'},
+   {...plans[1],name:'Credit Card Payment',start:'2026-12-02'},
+   {...plans[1],id:'later',start:'2026-12-31'},
+   {...plans[1],id:'outside',start:'2027-01-01'},
+   {...plans[1],id:'internal',type:'transfer',start:'2026-12-12'}
+ ]
+ const options={accounts,scheduled,today:'2026-12-19',month:'2026-12'}
+ const m=dashboardMonthOutlook(options)
+ assert.equal(m.original.income,2000)
+ assert.equal(m.original.expense,600)
+ assert.deepEqual(m.planRows.map(r=>r.date),['2026-12-01','2026-12-02','2026-12-31'])
+ assert.equal(m.outlook.income,0)
+ assert.equal(m.outlook.expense,300)
+})
