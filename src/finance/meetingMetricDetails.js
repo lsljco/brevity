@@ -24,6 +24,12 @@ export function meetingMetricDetails(packet,label,amount,type){
   note=`As of ${packet.asOf}. Cash forecast: ${packet.horizon.from} through ${packet.horizon.to}. Unlinked follow-ups do not reserve cash.`
  }else if(label==='Cash balance'){
   rows=reconcile(cashRows(packet),amount,packet,'cashBalance');note=`Account balances as of ${packet.asOf}; ${packet.sources.balanceDataStatus} bank snapshot.`
+ }else if(label==='Due this week'){
+  rows=packet.week.due.map(d=>({id:d.id,label:d.title,amount:d.amount,meta:[d.date,d.account].filter(Boolean).join(' · ')}))
+  note=packet.week.from+' through '+packet.week.to+'. Remaining payments and outgoing transfers leaving selected cash accounts. Matched amounts are excluded.'
+ }else if(label==='Lowest balance · next 7 days'){
+  rows=packet.week.days.map(d=>({id:d.date,label:d.date,amount:d.balance,meta:d.date===packet.week.low?.date?'Lowest projected close':'Projected close'}))
+  note='Projected end-of-day balances from Cash Forecast. The lowest close is shown above. Bank data is '+packet.sources.balanceDataStatus+'.'
  }else if(label==='Due today / tomorrow'){
   rows=forecastRows(due);period=packet.horizon;note='Remaining scheduled payments. Bank activity already matched to a payment reduces its remaining forecast impact.'
  }else if(label==='Scheduled cash scenario'){
