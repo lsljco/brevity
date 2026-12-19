@@ -346,3 +346,22 @@ test('a unique insurance category covers the scheduled expense through pending a
   assert.equal(forecast([plan], [hold,{ ...hold,id:'duplicate' }]).get(today).remainingDelta, -3219.68)
   assert.equal(forecast([plan,{ ...plan,id:'duplicate' }], [hold]).get(today).remainingDelta, -6439.36)
 })
+
+test('abbreviated employer in a bank transfer consumes only the matching weekly income',()=>{
+ const plan={...hoa,name:'JS CRH Income',type:'income',amount:882.39,freq:'weekly'}
+ const credit={...actual,merchant_name:'Online Transfer',name:'Pending: 12/18/2026 - Telephone/OLB Transfer Credit OLB Transfer from *849 to *200JS - CRH Income',category:'TRANSFER_IN',amount:-885.27,pending:true}
+ const first=forecast([plan],[credit])
+ assert.equal(first.get(today).remainingDelta,0)
+ assert.equal(first.get(today).bal,5485.27)
+ assert.equal(first.get(today).realization[0].statuses[0].status,'pending')
+ assert.equal(first.get(date(7)).remainingDelta,882.39)
+ const posted={...credit,id:'posted',pending:false,pendingTransactionId:credit.id,name:'OLB Transfer from *849 to *200 JS CRH Income'}
+ const cleared=forecast([plan],[credit,posted],[{...account,plaidCurrentBalance:5485.27}]).get(today)
+ assert.equal(cleared.bal,5485.27)
+ assert.equal(cleared.remainingDelta,0)
+ assert.equal(cleared.realization[0].statuses[0].actualId,'posted')
+ assert.equal(forecast([{...plan,name:'JS IBM Income'}],[{...credit,name:'Transfer *200JS - IBM Income'}]).get(today).remainingDelta,0)
+ for(const row of [{...credit,name:'LJ CRH Income'},{...credit,name:'JS CRHOLD Income'},{...credit,name:'JS CRH Income reversal'},{...credit,amount:-1085},{...credit,amount:885.27},{...credit,accountId:'other'},{...credit,name:'Other payroll',amount:-882.39}])
+  assert.equal(forecast([plan],[row]).get(today).remainingDelta,882.39)
+ assert.equal(forecast([plan],[credit,{...credit,id:'second'}]).get(today).remainingDelta,882.39)
+})
