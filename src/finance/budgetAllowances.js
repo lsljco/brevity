@@ -1,3 +1,4 @@
+import {budgetActivity} from './budgetActivity.js'
 import {applyPooledCashAllowances} from './pooledCashAllowances.js'
 import {buildBudgetLines,buildLegacyBudgetOwners,budgetTargetForLine} from './budgetBreakdown.js'
 import {budgetCategoryForTransaction,isTransferTransaction} from './reportingData.js'
@@ -16,7 +17,7 @@ export function applyBudgetAllowances(projection,{accounts,scheduled,actuals,bud
  const lines=allLines.filter(l=>enabled.has(`${l.accountId}|${l.category}`))
  if(!lines.length&&!Object.keys(budget.categoryLimits||{}).length)return projection
  const links=buildUniquePlaidAccountMap(accounts),owners=buildLegacyBudgetOwners(lines)
- const unique=[...new Map(actuals.filter(t=>t.id).map(t=>[t.id,t])).values()]
+ const unique=[...new Map(budgetActivity(actuals).filter(t=>t.id&&!t._deleted).map(t=>[t.id,t])).values()]
  const replaced=new Set(unique.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean))
  const amounts=new Map(),reservations=new Map()
  for(const t of unique){if(!t.date||t.date>today||!links[t.accountId]||Number(t.amount)<=0||isTransferTransaction(t)||t.pending&&replaced.has(t.id))continue;const key=`${links[t.accountId]}|${t.date.slice(0,7)}|${category(t)}`;amounts.set(key,(amounts.get(key)||0)+cents(t.amount))}

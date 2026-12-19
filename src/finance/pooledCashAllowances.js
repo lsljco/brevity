@@ -1,3 +1,4 @@
+import {budgetActivity} from './budgetActivity.js'
 import {isCategoryAllowancePlan} from './categoryAllowancePlans.js'
 import {transactionOccurrencesForRange} from './monthlyCashFlow.js'
 import {budgetCategoryForTransaction,isTransferTransaction} from './reportingData.js'
@@ -26,7 +27,7 @@ export function applyPooledCashAllowances(projection,{accounts,scheduled,actuals
    for(const o of transactionOccurrencesForRange(p,{from:month+'-01',to}))g.occurrences.push({...o,id:p.id})
    if(g.occurrences.length)groups.set(k,g)
  }
- const unique=[...new Map(actuals.filter(t=>t.id&&!t._deleted&&t.date<=today).map(t=>[t.id,t])).values()]
+ const unique=[...new Map(budgetActivity(actuals).filter(t=>t.id&&!t._deleted&&t.date<=today).map(t=>[t.id,t])).values()]
  const replaced=new Set(unique.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean))
  for(const t of unique){
    const acct=links[t.accountId],month=t.date.slice(0,7)

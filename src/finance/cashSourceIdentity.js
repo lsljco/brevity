@@ -6,7 +6,7 @@ const ignored=new Set(['income','transfer','payroll','salary','deposit','payment
 const words=text=>normalizeMerchantName({name:String(text||'').replace(/(\d)([a-z])/ig,'$1 $2').replace(/['’]s\b/g,'')}).split(' ').filter(Boolean)
 export const bankDescriptions=actual=>[actual.name,actual.merchant_name,actual.originalStatement,actual.original_description].filter(Boolean)
 // The bank can append the memo directly to the masked destination number.
-function transferRoute(transaction) {
+export function transferRoute(transaction) {
  const parts = bankDescriptions(transaction)
  for (const part of parts) {
   const match = String(part).match(/\bOLB\s+Transfer\s+from\s+\*+(\d{3,4})\s+to\s+\*+(\d{3,4})\s*(.*)$/i)

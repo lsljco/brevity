@@ -8,6 +8,7 @@ export function planCategory(p){
  const name=String(p.name||'').trim()
  if(p.type==='income' && crh.test(name))return 'JS - Old Castle Income'
  if(p.type!=='expense')return null
+ if(/^cable\s*\/\s*internet\s*\/\s*landline$/i.test(name))return 'Internet'
  if(cardPlan.test(name))return 'Credit Cards'
  if(fitness.test(name))return 'Gym Membership'
  if(/^groceries(?: allowance| budget)?$/i.test(name))return 'Groceries'
@@ -17,12 +18,22 @@ export function planCategory(p){
 }
 export function displayPlan(p){
  const cat=planCategory(p)
- return cat && (!p.cat||/^(income|housing|healtho|health|food|transportation|uncategorized)$/i.test(p.cat))?{...p,cat}:p
+ return cat && (!p.cat||/^(income|utilities|housing|healtho|health|food|transportation|uncategorized)$/i.test(p.cat))?{...p,cat}:p
 }
 export function identifyBankCategory(t,plans=[]){
  const text=memo(t)
  if(t.managementCategory||t._acceptedCategory||t._categorySource==='reviewed'||t.splits?.length)return t
  const old=String(t.category||t.cat||'')
+ const merchant=String(t.name||t.merchant_name||'').trim()
+ const raw=!t._ruleAppliedCategory&&!t._ruleCategoryConflict&&!t._categoryResolved
+ if(raw&&/\bOLB Transfer from \*+\d{3,4} to \*+\d{3,4}/i.test(text)&&!(Number(t.amount)<0&&/\b(?:JS|LJ|LS|TS|NS)\b.*(?:income|crh|genesco|old castle)/i.test(text))){
+  return {...t,category:'Transfer',_categoryResolved:true,_categorySource:'bank-route',categoryReason:'Bank transfer between masked accounts.'}
+ }
+ if(raw&&Number(t.amount)>0&&!/\b(?:transfer|refund|reversal)\b/i.test(text)){
+  const exact={'xfinity':'Internet','tidal wave auto spa':'Auto Care','genspark':'Apps','five below':'Shopping','kroger fuel':'Gas/Fuel','instacart':'Groceries'}
+  const specific=Object.hasOwn(exact,merchant.toLowerCase())?exact[merchant.toLowerCase()]:null
+  if(specific)return {...t,category:specific,_categoryResolved:true,_categorySource:'merchant',categoryReason:'Specific merchant description.'}
+ }
  let category
  if(Number(t.amount)<0){
   if(/\bJS\s*-?\s*(CRH|Old\s*Castle)\s+Income\b/i.test(text)&&/\btransfer\b/i.test(text))category='JS - Old Castle Income'
@@ -31,7 +42,7 @@ export function identifyBankCategory(t,plans=[]){
   if(/\bkroger fuel\b/i.test(text))category='Gas/Fuel'
   else if(/\b(apple cash balan(?:ce)?|paypal purchase)\b/i.test(text))category='Uncategorized'
   else if(/\btidal wave auto spa\b/i.test(text))category='Auto Care'
-  else if(/\bxfinity\b/i.test(text))category='Utilities'
+  else if(/\bxfinity\b/i.test(text))category='Internet'
   else if(/\bfirebirds wood fired grill\b/i.test(text))category='Food & Dining'
   else if(/\b(peacock|genspark)\b/i.test(text))category='Subscriptions'
   else if(/^(kroger|publix|the fresh market)$/i.test(t.name||''))category='Groceries'

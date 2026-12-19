@@ -1,3 +1,4 @@
+import {budgetActivity} from './budgetActivity.js'
 import {householdCashControls,operatingSpendingSources} from './householdCashControls.js'
 import {buildOutstandingCashForecast} from './outstandingCashForecast.js'
 import {buildSpendingAccountability} from './spendingAccountability.js'
@@ -154,7 +155,8 @@ export function buildMeetingPacket({cadence='daily',mode='current',now=new Date(
   const projectedInflows=scheduled.filter(t=>t.type==='income'&&!isTransferTransaction(t)&&validNumber(t.amount)).flatMap(t=>transactionOccurrencesForRange(t,horizon).map(o=>({id:`${t.id}:${o.date}`,sourceId:t.id,title:labelOf(t),date:o.date,amount:remainingAmount(t,o),plannedAmount:o.amount,owner:t.owner||'Larry Jenkins',status:remaining(t,o.date)?.statuses.some(s=>s.status!=='expected')?'Matched bank activity · no additional forecast impact':'Projected · receipt unconfirmed'}))).sort((a,b)=>a.date.localeCompare(b.date))
   const payables=scheduled.filter(t=>t.type==='expense'&&!isTransferTransaction(t)&&validNumber(t.amount)).flatMap(t=>transactionOccurrencesForRange(t,horizon).map(o=>({id:`${t.id}:${o.date}`,sourceId:t.id,title:labelOf(t),account:t.acct,date:o.date,amount:remainingAmount(t,o),plannedAmount:o.amount,owner:t.owner||'Larry Jenkins',status:remaining(t,o.date)?.statuses.some(s=>s.status!=='expected')?'Matched bank activity · no additional forecast impact':actuals.some(a=>approvedReconciliationMatches(t,a,o.date,accountMap))?'Reconciled to posted charge':'Projected · payment unconfirmed'}))).sort((a,b)=>a.date.localeCompare(b.date)||a.title.localeCompare(b.title))
   const openActions=actions.filter(a=>!['done','complete','cancelled','dismissed'].includes(a.status)).map(a=>({...a,overdue:Boolean(a.due&&a.due<asOf),missingOwner:!a.owner,missingDeadline:!a.due}))
-  const categoryBudget=budgetReport({scheduled,budget,accounts,period,posted,legacyYear:budgetLegacyYear,legacyAccountId:budgetLegacyAccountId})
+  const budgetPosted=budgetActivity(actuals).filter(t=>links.has(t.accountId)&&!t.pending&&!t._deleted&&t.date<=asOf&&inPeriod(t,period)&&t.type!=='transfer'&&!isTransferTransaction(t))
+  const categoryBudget=budgetReport({scheduled,budget,accounts,period,posted:budgetPosted,legacyYear:budgetLegacyYear,legacyAccountId:budgetLegacyAccountId})
   const warnings=[]
   if(!linked)warnings.push('Some selected accounts lack unique bank links. Household activity totals are unavailable; review account mapping.')
   if(transactionFreshnessStatus!=='fresh')warnings.push(`Bank activity is ${transactionFreshnessStatus}. Retained records may omit recent activity.`)
