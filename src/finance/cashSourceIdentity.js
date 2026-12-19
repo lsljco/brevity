@@ -5,6 +5,46 @@ const contributors={NS:'Nyla',LJ:'Larry',LS:'Lorenzo',TS:'Terica',JS:'Javin'}
 const ignored=new Set(['income','transfer','payroll','salary','deposit','payment','credit','debit','funds','direct','bank','checking','savings','account','pending','telephone','online','monthly','weekly','family','household','severance'])
 const words=text=>normalizeMerchantName({name:String(text||'').replace(/(\d)([a-z])/ig,'$1 $2').replace(/['’]s\b/g,'')}).split(' ').filter(Boolean)
 export const bankDescriptions=actual=>[actual.name,actual.merchant_name,actual.originalStatement,actual.original_description].filter(Boolean)
+// The bank can append the memo directly to the masked destination number.
+function transferRoute(transaction) {
+ const parts = bankDescriptions(transaction)
+ for (const part of parts) {
+  const match = String(part).match(/\bOLB\s+Transfer\s+from\s+\*+(\d{3,4})\s+to\s+\*+(\d{3,4})\s*(.*)$/i)
+  if (match && match[1] !== match[2]) return {from:match[1], to:match[2], memo:match[3]}
+ }
+ return null
+}
+
+export function transfersCrossingCashScope(accounts, transactions) {
+ const byBankId = new Map(accounts.filter(a=>a.plaidAccountId).map(a=>[a.plaidAccountId,a]))
+ const routes = new Map()
+ const legsByRoute = new Map()
+ for (const transaction of transactions) {
+  const route = transferRoute(transaction)
+  const account = byBankId.get(transaction.accountId)
+  const amount = Number(transaction.amount)
+  if (!route || !account || !Number.isFinite(amount) || !amount) continue
+  const debit = amount > 0
+  const own = debit ? route.from : route.to
+  const other = debit ? route.to : route.from
+  if (account.mask && !String(account.mask).endsWith(own)) continue
+  const key = route.from+'>'+route.to
+  const legs = legsByRoute.get(key) || new Set()
+  legs.add(debit ? 'debit' : 'credit')
+  legsByRoute.set(key, legs)
+  routes.set(transaction.id,{key,accountId:account.id,other})
+ }
+ return new Map([...routes].filter(([,route])=>
+  legsByRoute.get(route.key).size === 1 &&
+  !accounts.some(account=>account.id!==route.accountId && account.mask && String(account.mask).endsWith(route.other))
+ ))
+}
+
+export function mortgageFundingMatches(plan, transaction) {
+ return plan.type==='expense' && /\bmortgage\b/i.test(plan.name||'') &&
+  /^(?:mortgage|mortgage payment)$/i.test(transferRoute(transaction)?.memo.trim()||'')
+}
+
 // Keep policy types distinct even when several premiums share one carrier.
 export function policyCategory(title){
  const name=String(title||'').toLowerCase().replace(/['’]/g,'').replace(/[^a-z0-9]+/g,' ').trim()
