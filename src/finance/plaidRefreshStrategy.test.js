@@ -71,7 +71,8 @@ test('explicit transaction refresh requests a Plaid institution update without b
   assert.match(financeRefresh,/waitForPlaidTransactionRefresh/)
   assert.match(financePlanner,/Brevity is waiting for the bank to confirm completion/)
   assert.match(plaidConnect,/const transactionHasIssue = \['failed','partial'\]\.includes\(transactionState\)/)
-  assert.match(financePlanner,/Sync available transactions/)
+  assert.match(plaidConnect,/Sync available transactions/)
+  assert.match(financePlanner,/onSyncAvailableTransactions=\{\(\) => fetchActuals\(\{ requestBankUpdate:false \}\)\}/)
 })
 
 test('manual Finance refresh preserves failed-institution history and discloses partial results',()=>{
@@ -119,7 +120,7 @@ test('extra returned bank accounts do not downgrade a complete linked-account re
   assert.match(financePlanner,/untracked bank account.*safely ignored/)
   assert.match(plaidConnect,/balanceResult\?\.linkReviewAvailable && unmatchedCount/)
   assert.match(financePlanner,/All \$\{data\.accounts\.length\} Brevity accounts are linked to verified bank sources/)
-  assert.match(financePlanner,/additional accounts returned by the institution remain safely untracked/)
+  assert.match(financePlanner,/plaidAccountCandidates\.filter\(source => compatiblePlaidAccountType/)
 })
 
 test('a failed balance write cannot suppress the independently requested transaction refresh',()=>{
