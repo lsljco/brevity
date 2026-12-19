@@ -128,7 +128,7 @@ export default function BudgetView({ accountingCategories, vendorOrder='', fresh
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600, fontFamily: 'var(--font-serif)', color: 'var(--white)' }}>Monthly Budget</h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>Reviewed monthly targets, with scheduled income and expenses as defaults. Use Plan Grid to adjust targets.</p>
+            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>Compare your plan with amounts that have posted to the bank.</p>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <button className="annual-return" onClick={()=>setMode('year')}>Household Budget</button>
@@ -144,7 +144,7 @@ export default function BudgetView({ accountingCategories, vendorOrder='', fresh
             </div>
             <button onClick={() => setMode('plan')}
               style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.10)', background: 'transparent', color: 'var(--muted)', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'var(--font)' }}>
-              Plan Grid →
+              Edit monthly targets →
             </button>
           </div>
         </div>
@@ -153,7 +153,7 @@ export default function BudgetView({ accountingCategories, vendorOrder='', fresh
         {!hasActualsSnapshot ? <section className="budget-coverage" role="status" aria-label="Budget actuals unavailable">
           <h3>Actual spending is unavailable</h3>
           <p>{freshnessMessage || 'No verified bank transaction snapshot is available.'}</p>
-          <p>Missing bank history is not zero spending. Actuals, remaining budget and spending percentages will appear when transaction history is available. Your budget targets remain accessible in Plan Grid.</p>
+          <p>Missing bank history is not zero spending. Actuals, remaining budget and spending percentages will appear when transaction history is available. Use Edit monthly targets to see and change the plan.</p>
           {onReviewAccounts && <button type="button" onClick={onReviewAccounts}>Review account links</button>}
         </section> : <>
         <FinanceExport report={{title:`Budget ${monthKey}`,notes:[`${monthFrom} through ${monthTo}`,`Accounts: ${data.accounts.map(a=>a.name).join(', ')}`,freshnessMessage,'Actuals include posted activity only. Variance = Budget minus Actual.'],sections:[recordsSection('Consolidated categories',exportRows,['group','category','direction','budget','actual','variance']),recordsSection('Group totals',Object.keys(DISPLAY_BUDGET_CATS).map(cat=>({group:cat,budget:catBudgeted(cat),actual:catActual(cat)})))]}} />
@@ -273,7 +273,7 @@ export default function BudgetView({ accountingCategories, vendorOrder='', fresh
             )
           })}
         </div>
-        <p style={{ marginTop: 12, fontSize: 11, color: 'var(--muted)' }}>{readOnly ? 'Posted actual and budget amounts are visible here; the household administrator manages corrections and targets.' : 'Actuals are calculated from posted bank activity and cannot be overwritten manually · pending transactions are excluded · budgeted amounts use reviewed targets or scheduled occurrences · use Plan Grid for reviewed target changes'}</p>
+        <p style={{ marginTop: 12, fontSize: 11, color: 'var(--muted)' }}>{readOnly ? 'Posted actual and budget amounts are visible here; the household administrator manages corrections and targets.' : 'Actuals are calculated from posted bank activity and cannot be overwritten manually · pending transactions are excluded · budgeted amounts use reviewed targets or scheduled occurrences · use Edit monthly targets for reviewed target changes'}</p>
         </>}
       </div>
     )
