@@ -703,3 +703,16 @@ test('balance history excludes stale accounts absent from the verified source re
  assert.deepEqual(result.body.record.plaidBalanceHistory[0].balances,{one:200})
  assert.equal(result.body.record.plaidBalanceHistory[0].kind,'intraday')
 })
+
+test('conditional household reads detect changed evidence, edits and deletions', () => {
+  const bank = {value:'x'.repeat(500000),version:3}
+  const goals = {value:'[]',version:1}
+  const first = householdState.snapshotResponse({bank,goals})
+  const same = householdState.snapshotResponse({goals,bank}, first.snapshot)
+  assert.equal(same.unchanged,true)
+  assert.equal(same.records,undefined)
+  assert.ok(JSON.stringify(same).length < 500)
+  for (const records of [{bank},{bank:{...bank,plaidBalanceHistory:[1]},goals},{bank,goals:{...goals,value:'[1]'}}]) {
+    assert.deepEqual(householdState.snapshotResponse(records, first.snapshot).records,records)
+  }
+})
