@@ -672,3 +672,54 @@ test('quota recovery waits for commit, detects competing edits and preserves par
     }
   } finally { globalThis.fetch=originalFetch; globalThis.indexedDB=db }
 })
+
+test('unchanged downloads reuse the verified snapshot and still reconcile local edits', async t => {
+  const storage = memoryStorage()
+  const calls = []
+  t.mock.method(globalThis,'fetch',async (_,options)=>{
+    calls.push(options.headers['x-brevity-snapshot'])
+    const info = {householdId:'family',snapshot:'token'}
+    return {ok:true,json:async()=>calls.length===1
+      ? {...info,records:{fp_goals:{value:'[]',version:1}}}
+      : {...info,unchanged:true}}
+  })
+  await syncSharedState(storage)
+  storage.setItem('fp_goals','draft')
+  await syncSharedState(storage)
+  assert.equal(calls[1],'token')
+  assert.equal(storage.getItem('fp_goals'),'[]')
+  assert.equal(storage.getItem('fp_goals_local_backup_before_cloud'),'draft')
+})
+
+test('truncated and missing downloads never reconcile as an empty household', async t => {
+  let calls = 0
+  const storage = memoryStorage({fp_goals:'draft'})
+  t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>{
+    if (++calls===1) throw new SyntaxError('truncated')
+    return {}
+  }}))
+  await assert.rejects(syncSharedState(storage), /incomplete/)
+  assert.equal(calls,2)
+  assert.equal(storage.getItem('fp_goals'),'draft')
+  assert.equal(getSharedStateHealth(storage).status,'degraded')
+})
+
+test('stalled response body retries once on a new signal without replaying a write', async t => {
+  const storage = memoryStorage({fp_goals:'draft'})
+  const signals=[]
+  t.mock.timers.enable({apis:['setTimeout']})
+  t.mock.method(globalThis,'fetch',async (_,options)=>{
+    assert.equal(options.method,'GET')
+    signals.push(options.signal)
+    return {ok:true,json:async()=>{
+      if (signals.length===1) {
+        t.mock.timers.tick(45000)
+        options.signal.throwIfAborted()
+      }
+      return {records:{fp_goals:{value:'draft',version:2}}}
+    }}
+  })
+  await syncSharedState(storage)
+  assert.deepEqual(signals.map(s=>s.aborted),[true,false])
+  assert.equal(getSharedStateHealth(storage).status,'healthy')
+})
