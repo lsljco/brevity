@@ -1,3 +1,5 @@
+import {transfersCrossingCashScope} from './cashSourceIdentity.js'
+import {transactionOccurrencesForRange} from './monthlyCashFlow.js'
 import {buildOutstandingCashForecast} from './outstandingCashForecast.js'
 import {isTransferTransaction} from './reportingData.js'
 import {buildUniquePlaidAccountMap} from './calendarSemantics.js'
@@ -19,7 +21,7 @@ function sameService(plan, transaction) {
 
 export function matchForecastActivity({accounts,scheduled,actuals,from,end,today}){
  const links=buildUniquePlaidAccountMap(accounts),days=(a,b)=>Math.ceil((Date.parse(a+'T12:00:00Z')-Date.parse(b+'T12:00:00Z'))/86400000)
- const scoped=[...new Map(actuals.filter(t=>t.id&&links[t.accountId]&&!t._deleted&&Number.isFinite(Number(t.amount))&&t.date<=today).map(t=>[t.id,t])).values()],superseded=new Set(scoped.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean)),bank=scoped.filter(t=>!superseded.has(t.id)&&!isTransferTransaction(t)),plans=scheduled.filter(t=>!isTransferTransaction(t))
+ const scoped=[...new Map(actuals.filter(t=>t.id&&links[t.accountId]&&!t._deleted&&Number.isFinite(Number(t.amount))&&t.date<=today).map(t=>[t.id,t])).values()],superseded=new Set(scoped.filter(t=>!t.pending).map(t=>t.pendingTransactionId).filter(Boolean)),active=scoped.filter(t=>!t.pending||!superseded.has(t.id)),bank=active.filter(t=>t.type!=='transfer'&&!isTransferTransaction(t)),plans=scheduled.filter(t=>t.type!=='transfer'&&!isTransferTransaction(t))
  const forecast=buildOutstandingCashForecast(accounts,plans,scoped,{today,days:Math.max(1,days(end,today)+7),pastDays:Math.max(14,days(today,from)+7),reconcile:true})
  // Read matches before filtering by occurrence date. A paycheck can arrive in the prior month.
  const budgetedIds = new Set()
@@ -30,6 +32,10 @@ export function matchForecastActivity({accounts,scheduled,actuals,from,end,today
      }
    }
  }
+ // Named transfers that fulfill a schedule item are cash movement for this
+ // account selection. The original records remain transfers in the ledger.
+ const scopeTransfers = transfersCrossingCashScope(accounts,active)
+ const plannedFunding = active.filter(t=>isTransferTransaction(t)&&scopeTransfers.has(t.id)&&budgetedIds.has(t.id))
  const serviceMatches = new Set(),servicePlans=new Map()
  for (const [date,point] of forecast) {
    if (date < from || date >= today || date > end) continue
@@ -47,28 +53,37 @@ export function matchForecastActivity({accounts,scheduled,actuals,from,end,today
      servicePlans.set(matches[0].id,plan.id)
    }
  }
- return {forecast,bank,budgetedIds,serviceMatches,servicePlans}
+ return {forecast,bank,plannedFunding,budgetedIds,serviceMatches,servicePlans}
 }
 
 // Match against all bank activity, even when search or pagination hides a competing debit.
 export function ledgerBudgetedIds({accounts,scheduled,actuals,from,today}) {
  if (!from || from > today) return new Set()
  const end = monthEnd(today.slice(0,7))
- const {bank,budgetedIds} = matchForecastActivity({accounts,scheduled,actuals,from,end,today})
- return new Set(bank.filter(t => budgetedIds.has(t.id)).map(t => t.id))
+ const {bank,plannedFunding,budgetedIds} = matchForecastActivity({accounts,scheduled,actuals,from,end,today})
+ return new Set([...bank,...plannedFunding].filter(t=>budgetedIds.has(t.id)).map(t=>t.id))
 }
 
 const monthEnd = month => new Date(Date.UTC(+month.slice(0,4),+month.slice(5,7),0)).toISOString().slice(0,10)
 
 export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month,today,projection}){
  const from=month+'-01',end=monthEnd(month),cutoff=end<today?end:today
- const {forecast,bank,budgetedIds,serviceMatches}=matchForecastActivity({accounts,scheduled,actuals,from,end,today})
- const posted=bank.filter(t=>!t.pending&&t.date>=from&&t.date<=cutoff),pending=bank.filter(t=>t.pending&&t.date>=from&&t.date<=end)
+ const {forecast,bank,plannedFunding,budgetedIds,serviceMatches}=matchForecastActivity({accounts,scheduled,actuals,from,end,today})
+ const activity=[...bank,...plannedFunding.map(t=>({...t,plannedFunding:true}))]
+ const posted=activity.filter(t=>!t.pending&&t.date>=from&&t.date<=cutoff)
+ const pending=activity.filter(t=>t.pending&&t.date>=from&&t.date<=cutoff)
  const sum=(rows,positive)=>round(rows.filter(t=>positive?Number(t.amount)<0:Number(t.amount)>=0).reduce((n,t)=>n+Math.abs(Number(t.amount)),0))
  const actual={income:sum(posted,true),expense:sum(posted,false)};actual.net=round(actual.income-actual.expense)
- const remaining={income:0,expense:0},original={income:0,expense:0},expected=[],overdue=[]
- for(const [date,p] of forecast){if(date<from||date>end)continue;for(const t of p.txns||[])if(t.type==='income'||t.type==='expense')original[t.type==='income'?'income':'expense']+=Number(t.amount||0)
- if(end<today)continue
+ const remaining={income:0,expense:0},original={income:0,expense:0},expected=[],overdue=[],planRows=[]
+ const accountIds=new Set(accounts.map(account=>account.id))
+ for (const plan of scheduled) {
+   if (!accountIds.has(plan.acct) || !['income','expense'].includes(plan.type)) continue
+   for (const {date, amount} of transactionOccurrencesForRange(plan,{from,to:end})) {
+     original[plan.type]+=amount
+     planRows.push({date,name:plan.name,delta:plan.type==='income'?amount:-amount,status:'Planned',budgeted:true})
+   }
+ }
+ for(const [date,p] of forecast){if(date<from||date>end||end<today)continue
  for (const r of p.realization || []) {
    if (!r.delta || serviceMatches.has(r)) continue
    const row = { date, name:r.name, delta:r.delta }
@@ -81,7 +96,7 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
    remaining[r.delta > 0 ? 'income' : 'expense'] += Math.abs(r.delta)
  }
  }
- if(end>=today)for(const t of pending){remaining[Number(t.amount)<0?'income':'expense']+=Math.abs(Number(t.amount));expected.push({date:t.date,name:t.name||t.merchant_name,delta:-Number(t.amount),status:'Pending',budgeted:budgetedIds.has(t.id)})}
+ if(end>=today)for(const t of pending){remaining[Number(t.amount)<0?'income':'expense']+=Math.abs(Number(t.amount));expected.push({date:t.date,name:t.name||t.merchant_name,delta:-Number(t.amount),status:t.plannedFunding?'Pending · funding transfer':'Pending',budgeted:budgetedIds.has(t.id)})}
  for(const totals of [remaining,original]){totals.income=round(totals.income);totals.expense=round(totals.expense);totals.net=round(totals.income-totals.expense)}
  const outlook={income:round(actual.income+remaining.income),expense:round(actual.expense+remaining.expense),net:round(actual.net+remaining.net)}
  const current=accounts.reduce((n,a)=>n+Number(a.plaidAvailableBalance??a.plaidCurrentBalance??a.balance??0),0)
@@ -90,7 +105,7 @@ export function dashboardMonthOutlook({accounts=[],scheduled=[],actuals=[],month
  const endBalance=month===today.slice(0,7)&&accounts.length&&Number.isFinite(projectedEnd)?projectedEnd:null
  const overdueNet=round(overdue.reduce((sum,row)=>sum+row.delta,0))
  const endBalanceProvisional=Number.isFinite(endBalance)&&overdue.length>0
- return {from,end,cutoff,actual,remaining,original,outlook,posted:posted.map(t=>({...t,budgeted:budgetedIds.has(t.id)})),expected,overdue,overdueNet,current:round(current),endBalance,endBalanceProvisional}
+ return {from,end,cutoff,actual,remaining,original,outlook,posted:posted.map(t=>({...t,budgeted:budgetedIds.has(t.id)})),expected,planRows,overdue,overdueNet,current:round(current),endBalance,endBalanceProvisional}
 }
 export function outlookSeries(model,today){
  const points=[],start=new Date(model.from+'T12:00:00Z'),finish=new Date(model.end+'T12:00:00Z');let actual=0,expected=0
