@@ -14,8 +14,8 @@ export default function CashForecastToolbar({ monthName, previous, next, today, 
     <button type="button" className="finance-forecast-today" onClick={today}>Today</button>
     <button type="button" className="finance-forecast-actuals" onClick={toggleActuals} disabled={loading} aria-pressed={showActuals}
       aria-label={loading?'Loading bank activity':`${showActuals?'Hide':'Show'} bank activity for ${monthName}`} title={`${bankCount} bank transactions in ${monthName}`}>
-      <span className="finance-forecast-switch" aria-hidden="true" /><span>{loading?'Loading…':'Include actuals'}</span>
+      <span className="finance-forecast-switch" aria-hidden="true" /><span>{loading?'Loading…':'Show bank transactions'}</span>
     </button>
-    <button type="button" className="finance-forecast-reconcile-button" onClick={onReconcile}>Reconcile with bank</button>
+    <button type="button" className="finance-forecast-reconcile-button" onClick={onReconcile}>Check against bank</button>
   </div>
 }
