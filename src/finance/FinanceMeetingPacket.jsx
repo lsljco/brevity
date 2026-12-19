@@ -26,7 +26,12 @@ export default function FinanceMeetingPacket({cadence,data={},actions=[],edits={
   const {packet,analysisNotice}=usePacketIntelligence(source,edits)
   const brief=meetingBrief(packet)
   useEffect(()=>setDetail(null),[cadence,mode])
-  const selectedMetric=brief.metrics.find(([label])=>label===detail)
+  const week=packet.week
+  const outlook=week?[
+    ['Due this week',week.total,week.from+' to '+week.to+' · '+week.due.length+' remaining'],
+    ['Lowest balance · next 7 days',week.low?.balance,week.low?'Projected close on '+week.low.date:'Cash balance unavailable']
+  ]:[]
+  const selectedMetric=[...brief.metrics,...outlook].find(([label])=>label===detail)
   const reveal=label=>{const node=[...document.querySelectorAll('.fm-packet details')].find(x=>x.querySelector('summary')?.textContent===label);if(node){node.open=true;node.scrollIntoView({behavior:'smooth',block:'start'})}}
   const archive=async()=>{setBusy(true);setError('');try{await onArchive(packet)}catch(e){setError(e.message||'Could not prepare the packet for review.')}finally{setBusy(false)}}
   const download=()=>{
@@ -37,6 +42,10 @@ export default function FinanceMeetingPacket({cadence,data={},actions=[],edits={
     <div className="fm-brief-toolbar"><h2>{packet.label} meeting packet</h2><label>Report period<select aria-label="Report period" value={mode} onChange={e=>setMode(e.target.value)} disabled={busy||recording}><option value="previous">Last completed period</option><option value="current">Current period to date</option></select></label><details className="fm-export-menu"><summary>Export</summary><FinanceExport embedded report={meetingBriefReport(packet)}/><button type="button" onClick={download}>Download packet</button>{!readOnly&&<button type="button" onClick={archive} disabled={busy||recording}>{busy?'Preparing review…':'Review & archive packet'}</button>}</details></div>
     <div className="fm-brief-period">{packet.period.from} — {packet.period.to} · {packet.duration} · Draft</div>
     <div className="fm-packet-summary">{brief.metrics.map(([label,value,note,type])=><button type="button" className="fm-summary-metric" key={label} aria-label={`View ${label} records`} onClick={()=>setDetail(label)}><span>{label}</span><strong className={value==null?'fm-metric-unavailable':undefined}>{type==='count'?value:briefMoney(value)}</strong><small>{note}</small></button>)}</div>
+    <div className="fm-packet-summary" style={{gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 240px),1fr))'}}>{outlook.map(([label,value,note])=>
+      <button type="button" className="fm-summary-metric" key={label} aria-label={`View ${label} records`} onClick={()=>setDetail(label)}>
+        <span>{label}</span><strong>{value==null?'Unavailable':value.toLocaleString('en-US',{style:'currency',currency:'USD'})}</strong><small>{note}</small>
+      </button>)}</div>
     <MetricDrilldown node={selectedMetric?meetingMetricDetails(packet,...selectedMetric.slice(0,2),selectedMetric[3]):null} onClose={()=>setDetail(null)}/>
     <MeetingBudgetActual data={data} asOf={packet.asOf} readOnly={editReadOnly||recording}/>
     <div className="fm-brief-agenda" aria-label="Meeting agenda">{brief.agenda.map(([title,minutes],i)=><div key={title}><b>0{i+1}</b><span>{title}</span><small>{minutes} min</small></div>)}</div>

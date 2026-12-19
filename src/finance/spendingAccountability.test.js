@@ -107,3 +107,32 @@ test('small fees and generic merchant words do not settle a projected bill',()=>
  const result=build({budget:{},scheduled:[{...bill,name:'HOA Dues',amount:1375}],actuals:[tx('fee','2026-10-05',2.99,'Other',{name:'ACCT INTEGRATORS Assn Dues'})]})
  assert.equal(result.rows[0].matchedPlanId,null)
 })
+
+import {applyTransactionRules,acceptedByRule} from './transactionRules.js'
+test('selected accounts exclude other and unknown sources before reconciliation',()=>{
+ const allAccounts=[...accounts,{...accounts[0],id:'b',plaidAccountId:'personal'}]
+ const actuals=['bank','personal','unknown'].map(accountId=>tx(accountId,'2026-10-10',40,'Food',{accountId}))
+ const scoped=build({allAccounts,actuals})
+ assert.deepEqual(scoped.rows.map(r=>r.id),['bank'])
+ assert.equal(scoped.totals.review,0)
+ assert.equal(build({accounts:allAccounts,actuals}).totals.review,40)
+ assert.equal(build({allAccounts:[...accounts,{...accounts[0],id:'duplicate'}],actuals}).rows.length,0)
+})
+test('rule acceptance and forecast coverage are independent',()=>{
+ const rule=value=>({conditions:{merchantName:{on:true,match:'exactly',value:'Starbucks'}},actions:{updateCategory:{on:true,value}}})
+ const input=tx('Starbucks','2026-10-15',25,'Uncategorized')
+ const row=applyTransactionRules(input,[rule('Coffee Shop')],accounts,[])
+ const opts={budget:{},actuals:[row],categoryCatalog:[{name:'Coffee Shop',aliases:['Coffee']}],scheduled:[{...plan,name:'Coffee Shop',cat:'Other'}]}
+ const result=build(opts).rows[0]
+ assert.equal(result.categoryStatus,'Accepted by rule')
+ assert.equal(result.classification,'budgeted')
+ assert.equal(result.budget,100)
+ assert.equal(build({...opts,scheduled:[{...plan,name:'Beverages',cat:undefined,category:'Coffee'}]}).rows[0].budget,100)
+ const outside=build({...opts,scheduled:[]}).rows[0]
+ assert.equal(outside.classification,'unbudgeted')
+ assert.equal(outside.categoryStatus,'Accepted by rule')
+ for(const change of [{pending:true},{type:'transfer'},{category:'Shopping'},{_categorySource:'reviewed'},{_ruleAppliedCategory:undefined}])assert.equal(acceptedByRule({...row,...change}),false)
+ const conflict=applyTransactionRules(input,[rule('Coffee Shop'),rule('Food')],accounts,[])
+ assert.equal(acceptedByRule(conflict),false)
+ assert.equal(build({...opts,actuals:[conflict]}).rows[0].classification,'review')
+})

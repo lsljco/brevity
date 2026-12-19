@@ -1,3 +1,4 @@
+import {isTransferTransaction} from './reportingData.js'
 import {resolveCategory,storedCategoryCatalog,labelTransactionCategory} from './categoryCatalog.js'
 import {matchesRuleCriteria,ruleAccountMatches} from './ruleCriteria.js'
 function normalized(value) {
@@ -52,7 +53,7 @@ export function applyTransactionRule(transaction, rule, accounts = [], catalog =
   const next = { ...transaction }
   if(active(actions.assignVendor) && actions.assignVendor.value) next._ruleVendorId = actions.assignVendor.value
   if (active(actions.renameMerchant) && actions.renameMerchant.value) next.name = actions.renameMerchant.value.trim()
-  if (active(actions.updateCategory) && actions.updateCategory.value) { next.category = resolveCategory(actions.updateCategory.value.trim(),catalog); next._categoryResolved = true; next._ruleAppliedCategory = next.category }
+  if (active(actions.updateCategory) && actions.updateCategory.value) { next.category = resolveCategory(actions.updateCategory.value.trim(),catalog); next._categoryResolved = true; if (transaction._ruleAppliedCategory && normalized(transaction._ruleAppliedCategory)!==normalized(next.category)) next._ruleCategoryConflict=true; next._ruleAppliedCategory = next.category }
   if (active(actions.addTags) && actions.addTags.value) {
     const tags = Array.isArray(next.tags) ? next.tags : String(next.tags || '').split(',')
     next.tags = [...new Set([...tags, ...String(actions.addTags.value).split(',')].map(tag => tag.trim()).filter(Boolean))]
@@ -71,6 +72,7 @@ export function applyTransactionRules(transaction, rules = [], accounts = [], ca
   if (Object.hasOwn(transaction, '_ruleAppliedCategory')) {
     source = {...transaction}
     delete source._ruleAppliedCategory
+    delete source._ruleCategoryConflict
   }
   return labelTransactionCategory(rules.reduce((current, rule) => applyTransactionRule(current, rule, accounts,catalog), source),catalog)
 }
@@ -78,4 +80,11 @@ export function applyTransactionRules(transaction, rules = [], accounts = [], ca
 export function hasMatchingCategoryRule(row) {
   const category = normalized(row.category || row.cat)
   return Boolean(category && category !== 'uncategorized' && category === normalized(row._ruleAppliedCategory))
+}
+
+// Recompute on every rule pass. Never persist a synthetic manual override.
+export function acceptedByRule(row) {
+  return hasMatchingCategoryRule(row) && !row.pending && !row._deleted &&
+    !row._ruleCategoryConflict && !row._acceptedCategory && row._categorySource !== 'reviewed' &&
+    row.type !== 'transfer' && !isTransferTransaction(row)
 }

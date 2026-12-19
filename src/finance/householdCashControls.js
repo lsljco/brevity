@@ -5,7 +5,7 @@ import {isTransferTransaction} from './reportingData.js'
 export function operatingSpendingSources(source={}){
  const accounts=source.accounts||[]
  const operating=accounts.find(a=>/\boperating\b/i.test(a.name||''))||accounts.find(a=>a.id===source.budgetLegacyAccountId)
- const map=buildUniquePlaidAccountMap(operating?[operating]:[])
+ const map=buildUniquePlaidAccountMap(accounts)
  return {...source,accounts:operating?[operating]:[],scheduled:(source.scheduled||[]).filter(t=>t.acct===operating?.id),actuals:(source.actuals||[]).filter(t=>map[t.accountId]===operating?.id&&Boolean(operating)),scopeLabel:operating?`${operating.name} only; personal account activity excluded`:'Operating account not identified; household spending unavailable'}
 }
 

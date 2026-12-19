@@ -2216,8 +2216,8 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
     refresh();window.addEventListener(SHARED_STATE_EVENT,refresh);window.addEventListener('storage',refresh)
     return () => {window.removeEventListener(SHARED_STATE_EVENT,refresh);window.removeEventListener('storage',refresh)}
   },[view])
-  const allSpendingActuals = useMemo(() => retainedActuals.map(tx => ruledActual(tx)).map(tx => txOverrides[tx.id]?{...tx,...txOverrides[tx.id]}:tx).filter(tx=>!tx._deleted).map(tx=>categorizeExpense(tx,{overrides:reviewedCategoryOverrides,scheduled:data.transactions,budget:dailyBudget})),[retainedActuals,txRules,txOverrides,reviewedCategoryOverrides,data.accounts,data.transactions,dailyBudget])
-  const spendingSources = useMemo(() => operatingSpendingSources({accounts:data.accounts,scheduled:data.transactions,actuals:allSpendingActuals,budget:dailyBudget,reviews:data.spendingReviews,period:{from:todayKey.slice(0,7)+'-01',to:todayKey},budgetLegacyYear:t.getFullYear(),budgetLegacyAccountId:data.accounts.find(a=>a.id==='a1')?.id}),[data,allSpendingActuals,dailyBudget,todayKey])
+  const allSpendingActuals = useMemo(() => retainedActuals.map(tx => ruledActual(tx)).map(tx => txOverrides[tx.id]?{...tx,...txOverrides[tx.id]}:tx).filter(tx=>!tx._deleted).map(tx=>categorizeExpense(tx,{overrides:reviewedCategoryOverrides,scheduled:data.transactions,budget:dailyBudget})),[retainedActuals,ruledActual,txOverrides,reviewedCategoryOverrides,data.accounts,data.transactions,dailyBudget])
+  const spendingSources = useMemo(() => operatingSpendingSources({accounts:data.accounts,categoryCatalog:data.categoryCatalog,accountingCategories:categoryOptions,scheduled:data.transactions,actuals:allSpendingActuals,budget:dailyBudget,reviews:data.spendingReviews,period:{from:todayKey.slice(0,7)+'-01',to:todayKey},budgetLegacyYear:t.getFullYear(),budgetLegacyAccountId:data.accounts.find(a=>a.id==='a1')?.id}),[data,allSpendingActuals,categoryOptions,dailyBudget,todayKey])
   const todayAlignment = useMemo(() => buildDailyAlignmentSnapshot({
     date: todayKey,
     accounts: fd.accounts,
@@ -3116,7 +3116,7 @@ export default function FinancePlanner({ initialVendorId='', view: extView, setV
 
       {/* ══════════ SCENARIO MODELING ══════════ */}
       {view === 'spending-review' && <Suspense fallback={<p>Loading spending review…</p>}><SpendingReview
-        accounts={fd.accounts} scheduled={data.transactions} actuals={allSpendingActuals} budget={dailyBudget}
+        accounts={fd.accounts} allAccounts={data.accounts} categoryCatalog={data.categoryCatalog} accountingCategories={categoryOptions} scheduled={data.transactions} actuals={allSpendingActuals} budget={dailyBudget}
         reviews={data.spendingReviews || {}} actions={spendingActions} period={financeRange} readOnly={readOnly}
         budgetLegacyYear={t.getFullYear()} budgetLegacyAccountId={data.accounts.find(a=>a.id==='a1')?.id}
         onReview={input=>stageDirectFinanceReview({...input,surfaceError:true})} onBudget={reviewBudgetChange}
