@@ -46,3 +46,30 @@ test('member payroll selects only an unambiguous Accounting income category',()=
  assert.equal(row.values[11],200000)
  assert.equal(row.items[11][0].count,4)
 })
+
+test('a December amount can explain each occurrence, reviewed target and matching bank transaction',async()=>{
+ const {budgetTransactionBreakdown}=await import('./budgetTransactionBreakdown.js')
+ const accounts=[{id:'operating',name:'Operating',plaidAccountId:'bank-a'},{id:'b',name:'Projects',plaidAccountId:'bank-b'}]
+ const scheduled=[{
+  id:'service',acct:'operating',name:'Waste pickup',cat:'Waste pickup',
+  type:'expense',start:'2026-12-06',freq:'weekly',amount:100
+ }]
+ const charge=(id,date,amount,extra={})=>({id,date,amount,accountId:'bank-a',name:'Waste pickup',category:'Waste pickup',...extra})
+ const posted=charge('posted','2026-12-06',100)
+ const data={
+  accounts,scheduled,accountingCategories:['Waste pickup'],transactionFreshnessStatus:'fresh',
+  actuals:[posted,posted,charge('pending','2026-12-13',100,{pending:true}),charge('jan','2027-01-06',100),
+   charge('other','2026-12-08',60,{accountId:'bank-b',category:'Electric',name:'Power company'}),
+   charge('pay','2026-12-11',-250,{category:'Income',name:'Payroll'})],
+  budget:{categoryLimits:{pickup:{accountId:'operating',month:'2026-12',category:'Waste pickup',amount:450}}},
+ }
+ const year=annualBudget(data,2026,'2026-12-20'),model=year.periods[11]
+ const row=model.rows.find(r=>r.category==='Waste pickup'&&r.direction==='expense')
+ const drilldown=budgetTransactionBreakdown({label:'Waste pickup',amount:row.budget-row.posted,metric:'Balance',accounts,selections:[{model,rows:[row]}]})
+ const [planned,bank,targets]=drilldown.sections
+ assert.equal(drilldown.amount,350)
+ assert.deepEqual(planned.rows.map(p=>[p.date,p.amount]),[['2026-12-06',100],['2026-12-13',100],['2026-12-20',100],['2026-12-27',100]])
+ assert.deepEqual(bank.rows.map(t=>[t.id,t.meta,t.amount]),[['posted','2026-12-06 · Operating',100]])
+ assert.equal(targets.rows[0].amount,450)
+ assert.equal(year.sections[1].rows.find(r=>r.label==='Waste pickup').values[11],45000)
+})
