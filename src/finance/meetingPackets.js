@@ -89,7 +89,9 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
     for(const m of months){
       const target=budgetTargetForLine({budget,line,year:m.year,month:m.month,legacyYear,legacyAccountId,legacyOwners:owners})
       const monthRange=range(new Date(m.year,m.month,1),new Date(m.year,m.month+1,0))
-      const occurrences=line.transactions.flatMap(t=>transactionOccurrencesForRange(t,monthRange))
+      const occurrences=line.transactions.flatMap(t=>transactionOccurrencesForRange(t,monthRange).map(occurrence=>({
+        ...occurrence, name:t.name, accountId:line.accountId,
+      })))
       const forecast=occurrences.reduce((sum,item)=>sum+item.amount,0)
       row.planningBaseline+=forecast
       if(!line.transactions.length)row.missingPlan=true
@@ -98,7 +100,9 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
       else {row.missingTargets++;continue}
       if(useForecastTargets){
         row.items??=[]
-        row.items.push({name:line.name,amount:validNumber(target)?Number(target):forecast,count:occurrences.length,reviewed:validNumber(target)})
+        row.planned??=[]
+        row.items.push({name:line.name,amount:validNumber(target)?Number(target):forecast,count:occurrences.length,reviewed:validNumber(target),accountId:line.accountId})
+        row.planned.push(...occurrences)
       }
       row.hasTarget=true
     }
@@ -106,7 +110,12 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
   }
   for(const t of posted.filter(t=>direction==='income'?Number(t.amount)<0&&isRealizedIncomeTransaction(t):Number(t.amount)>=0)){
     const cat=(useForecastTargets&&t.reportCategory)||(direction==='income'?'Income':budgetCategory(t)||'Uncategorized'),row=categories.get(cat)||{category:cat,budget:0,missingTargets:1,planningBaseline:null,missingPlan:true}
-    row.posted=(row.posted||0)+Math.abs(Number(t.amount));categories.set(cat,row)
+    row.posted=(row.posted||0)+Math.abs(Number(t.amount))
+    if(useForecastTargets){
+      row.transactionIds??=[]
+      row.transactionIds.push(t.id)
+    }
+    categories.set(cat,row)
   }
   return [...categories.values()].map(r=>{const {missingPlan,hasTarget,...report}=r;const missing=useForecastTargets?!hasTarget:r.missingTargets>0;return {...report,planningBaseline:missingPlan?null:round(r.planningBaseline),budget:missing?null:round(r.budget),posted:round(r.posted||0),remaining:missing?null:round(r.budget-(r.posted||0))}}).sort((a,b)=>b.posted-a.posted)
 }
