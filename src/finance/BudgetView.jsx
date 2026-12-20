@@ -96,7 +96,7 @@ export default function BudgetView({ accountingCategories, vendorOrder='', fresh
     return line.transactions.reduce((total, transaction) => total + calculateTransactionAmountForMonth(transaction, monthDate), 0)
   }
 
-  if(mode==='year')return <AnnualBudget accountingCategories={accountingCategories} month={selMonth} year={selYear} onYear={setSelYear} accounts={data.accounts} scheduled={data.transactions} actuals={plaidActuals} budget={budget} legacyYear={legacyYear} legacyAccountId={legacyAccountId} onPlan={()=>setMode('plan')} onActual={month=>{if(Number.isInteger(month))setSelMonth(month);setMode('monthly-view')}}/>
+  if(mode==='year')return <AnnualBudget transactionFreshnessStatus={freshnessStatus} accountingCategories={accountingCategories} month={selMonth} year={selYear} onYear={setSelYear} accounts={data.accounts} scheduled={data.transactions} actuals={plaidActuals} budget={budget} legacyYear={legacyYear} legacyAccountId={legacyAccountId} onPlan={()=>setMode('plan')} onActual={month=>{if(Number.isInteger(month))setSelMonth(month);setMode('monthly-view')}}/>
   const catBudgeted = cat => data.accounts.reduce((sum,account)=>{const explicit=Object.values(budget.categoryLimits||{}).find(e=>e.accountId===account.id&&e.month===monthKey&&e.category===cat);return sum+(explicit?explicit.amount:(BUDGET_CATS[cat]||[]).filter(l=>l.accountId===account.id).reduce((s,l)=>s+getBudgeted(l),0))},0)
   const lineActual = line => actualAllocation.byLine[line.id] || 0
   const catActual = cat => syncedActualsByCategory[cat] || 0

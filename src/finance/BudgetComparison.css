@@ -123,3 +123,5 @@
 @container comparison (max-width:390px) {
   .budget-comparison .fm-packet-controls {grid-template-columns:minmax(0,1fr)}
 }
+
+.bc-amount{appearance:none;border:0;background:transparent;color:inherit;font:inherit;padding:6px 0;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(197,164,109,.5);text-underline-offset:4px}
