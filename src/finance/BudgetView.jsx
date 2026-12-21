@@ -1,13 +1,13 @@
 import {budgetActivity} from './budgetActivity.js'
 import AnnualBudget from './AnnualBudget.jsx'
-import SortableFinancialTable from './SortableFinancialTable.jsx'
+import BudgetPlanGrid from './BudgetPlanGrid.jsx'
 import MeetingBudgetActual from './MeetingBudgetActual.jsx'
 import {getHouseholdDateKey} from './financeTime.js'
 import CategoryBudgetSummary from './CategoryBudgetSummary.jsx'
 import BudgetCoverage from './BudgetCoverage.jsx'
 import {hasBudgetActualsSnapshot} from './budgetCoverage.js'
 import './SpendingReview.css'
-import {Fragment,useState,useEffect,useMemo} from 'react'
+import {useState,useEffect,useMemo} from 'react'
 import FinanceExport from './FinanceExport.jsx'
 import {recordsSection} from './financeExportData.js'
 import {fmtMoney} from './projection.js'
@@ -28,20 +28,13 @@ export default function BudgetView({ accountingCategories, vendorOrder='', fresh
   rawActuals=useMemo(()=>budgetActivity(rawActuals),[rawActuals])
   const hasActualsSnapshot = hasBudgetActualsSnapshot(rawActuals, freshnessStatus)
   const [budget, setBudget] = useState(loadBudget)
-  const [period, setPeriod] = useState('monthly') // monthly | annual
   const [expanded, setExpanded] = useState({ Income: true })
-  const [editCell, setEditCell] = useState(null) // { cat, item, month }
   const [mode, setMode] = useState(initialMonth?'monthly-view':'year') // 'monthly-view' | 'plan'
   const initialBudgetDate = /^\d{4}-\d{2}$/.test(String(initialMonth || ''))
     ? new Date(Number(initialMonth.slice(0, 4)), Number(initialMonth.slice(5, 7)) - 1, 1)
     : getHouseholdCalendarDate()
   const [selMonth, setSelMonth] = useState(initialBudgetDate.getMonth())
   const [selYear, setSelYear] = useState(initialBudgetDate.getFullYear())
-  useEffect(() => {
-    if (readOnly) {
-      setEditCell(null)
-    }
-  }, [readOnly])
   useEffect(() => {
     const refreshBudget = event => {
       const key = event?.detail?.key || event?.key
@@ -282,167 +275,5 @@ export default function BudgetView({ accountingCategories, vendorOrder='', fresh
     )
   }
 
-  // ── PLAN MODE (existing grid) ──
-
-  const getCellVal = (line, month) => getBudgeted(line, month, selYear)
-
-  const reviewCellVal = async (line, month, val) => {
-    if (readOnly) return false
-    const num = parseFloat(val) || 0
-    await onReviewBudgetChange?.({ line, year:selYear, month, value:num })
-    return true
-  }
-
-  const annualTotal = (line) => {
-    return MONTHS.reduce((sum, _, month) => sum + getBudgeted(line, month, selYear), 0)
-  }
-
-  const catTotal = (cat, month) => {
-    return (BUDGET_CATS[cat] || []).reduce((s, line) => {
-      const v = month === 'annual'
-        ? annualTotal(line)
-        : parseFloat(getCellVal(line, month) || 0)
-      return s + v
-    }, 0)
-  }
-
-  const incomeTotal = (month) => catTotal('Income', month)
-  const expenseTotal = (month) => Object.entries(BUDGET_CATS)
-    .filter(([cat]) => cat !== 'Income')
-    .reduce((s, [cat]) => s + catTotal(cat, month), 0)
-  const netTotal = (month) => incomeTotal(month) - expenseTotal(month)
-
-  const colStyle = { width: period === 'monthly' ? 72 : 100, minWidth: period === 'monthly' ? 72 : 100, textAlign: 'right', padding: '0 4px' }
-  const hdrStyle = { ...colStyle, fontSize: 10, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.08em', textTransform: 'uppercase', paddingBottom: 8 }
-
-  return (
-    <div>
-      {/* Header */}
-      <div className="finance-budget-plan-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600, fontFamily: 'var(--font-serif)', color: 'var(--white)' }}>Budget Plan · {selYear}</h2>
-          <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--muted)' }}>Review monthly targets by stable record · unreviewed values follow all scheduled occurrences · annual totals update automatically</p>
-        </div>
-        <div className="finance-budget-plan-actions" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button className="annual-return" onClick={()=>setMode('year')}>Household Budget</button>
-          <button onClick={() => setMode('monthly-view')}
-            style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(197,164,109,0.3)', background: 'rgba(197,164,109,0.08)', color: 'var(--gold)', fontSize: 12, fontWeight: 500, cursor: 'pointer', fontFamily: 'var(--font)' }}>
-            View Budget vs. Actuals
-          </button>
-          <div style={{ display: 'flex', borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-            {['monthly','annual'].map(p => (
-              <button key={p} onClick={() => setPeriod(p)}
-                style={{ padding: '7px 16px', fontSize: 12, fontWeight: 500, cursor: 'pointer', border: 'none', fontFamily: 'var(--font)',
-                  background: period === p ? 'rgba(197,164,109,0.15)' : 'transparent',
-                  color: period === p ? 'var(--gold)' : 'var(--muted)' }}>
-                {p === 'monthly' ? 'Monthly' : 'Annual'}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <FinanceExport report={{title:`Budget Plan ${selYear}`,notes:[`Accounts: ${data.accounts.map(a=>a.name).join(', ')}`,'Individual reviewed target records; totals include all scheduled occurrences.'],sections:[recordsSection('Annual plan',budgetLines.map(line=>({group:line.category,category:line.name,account:line.accountId,...Object.fromEntries(MONTHS.map((m,i)=>[m,getBudgeted(line,i,selYear)])),total:annualTotal(line)})))]}}/>
-      {/* Table */}
-      <div style={{ overflowX: 'auto', borderRadius: 16, border: '1px solid rgba(255,255,255,0.07)' }}>
-        <SortableFinancialTable style={{ width: '100%', borderCollapse: 'collapse', minWidth: period === 'monthly' ? 1100 : 500 }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-              <th style={{ textAlign: 'left', padding: '12px 16px', fontSize: 10, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.08em', textTransform: 'uppercase', width: 200 }}>Category</th>
-              {period === 'monthly'
-                ? MONTHS.map(m => <th key={m} style={hdrStyle}>{m}</th>)
-                : <th style={hdrStyle}>Annual</th>}
-              <th style={{ ...hdrStyle, color: 'var(--gold)' }}>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(BUDGET_CATS).map(([cat, lines]) => {
-              const isIncome = cat === 'Income'
-              const isOpen = expanded[cat]
-              return (
-                <Fragment key={cat}>
-                  <tr onClick={() => setExpanded(p => ({ ...p, [cat]: !p[cat] }))}
-                    style={{ cursor: 'pointer', background: isIncome ? 'rgba(197,164,109,0.06)' : 'rgba(255,255,255,0.025)', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-                    <td style={{ padding: '10px 16px', fontSize: 12, fontWeight: 700, color: isIncome ? 'var(--gold)' : 'var(--soft-white)' }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <i className={`ti ${isOpen ? 'ti-chevron-down' : 'ti-chevron-right'}`} style={{ fontSize: 11, opacity: 0.6 }} />
-                        {cat}
-                      </span>
-                    </td>
-                    {period === 'monthly'
-                      ? MONTHS.map((_, mi) => <td key={mi} style={{ ...colStyle, fontSize: 12, fontWeight: 600, color: isIncome ? 'var(--gold)' : 'var(--soft-white)', padding: '10px 4px' }}>{catTotal(cat, mi) ? fmtMoney(catTotal(cat, mi)) : '—'}</td>)
-                      : <td style={{ ...colStyle, fontSize: 12, fontWeight: 600, color: isIncome ? 'var(--gold)' : 'var(--soft-white)', padding: '10px 4px' }}>{catTotal(cat, 'annual') ? fmtMoney(catTotal(cat, 'annual')) : '—'}</td>}
-                    <td style={{ ...colStyle, fontSize: 12, fontWeight: 700, color: isIncome ? 'var(--gold)' : 'var(--soft-white)', padding: '10px 4px' }}>{catTotal(cat, 'annual') ? fmtMoney(catTotal(cat, 'annual')) : '—'}</td>
-                  </tr>
-                  {isOpen && lines.map(line => (
-                    <tr key={line.id} style={{ borderTop: '1px solid rgba(255,255,255,0.03)' }}>
-                      <td style={{ padding: '7px 16px 7px 36px', fontSize: 12, color: 'var(--muted)' }}>
-                        {line.name}<small style={{display:'block'}}>Vendor: {line.vendorName||'Unassigned'}</small>{data.accounts.length > 1 ? <small style={{ display:'block', opacity:.7 }}>{data.accounts.find(account => String(account.id) === line.accountId)?.name || line.accountId}</small> : null}
-                      </td>
-                      {period === 'monthly'
-                        ? MONTHS.map((_, mi) => (
-                          <td key={mi} style={{ padding: '4px' }}>
-                            {!readOnly && editCell?.lineId === line.id && editCell?.month === mi ? (
-                              <input type="number" inputMode="decimal" autoFocus aria-label={line.name+' '+MONTHS[mi]+' budget'}
-                                onFocus={e=>e.currentTarget.scrollIntoView({block:'center',inline:'center'})}
-                                defaultValue={getCellVal(line, mi)}
-                                onBlur={e => { reviewCellVal(line, mi, e.target.value); setEditCell(null) }}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') e.currentTarget.blur()
-                                  if (e.key === 'Escape') setEditCell(null)
-                                }}
-                                style={{ width: 105, minHeight: 44, textAlign: 'right', fontSize: 16, background: 'rgba(197,164,109,0.08)', border: '1px solid rgba(197,164,109,0.35)', borderRadius: 6, padding: '3px 6px', color: 'var(--white)', outline: 'none' }}
-                              />
-                            ) : (
-                              <div onClick={() => !readOnly && setEditCell({ lineId:line.id, month:mi })}
-                                style={{ cursor: readOnly ? 'default' : 'text', textAlign: 'right', fontSize: 13, padding: '12px 6px', borderRadius: 6,
-                                  color: getCellVal(line, mi) !== '' ? 'var(--white)' : 'rgba(255,255,255,0.15)',
-                                  border: '1px solid transparent' }}
-                                onMouseEnter={e => { if (!readOnly) e.currentTarget.style.borderColor = 'rgba(255,255,255,0.12)' }}
-                                onMouseLeave={e => e.currentTarget.style.borderColor = 'transparent'}>
-                                {getCellVal(line, mi) !== '' ? fmtMoney(getCellVal(line, mi)) : '—'}
-                              </div>
-                            )}
-                          </td>
-                        ))
-                        : (
-                          <td style={{ padding: '4px' }}>
-                            <div
-                              title="Calculated from reviewed monthly targets"
-                              style={{ cursor: 'default', textAlign: 'right', fontSize: 12, padding: '3px 6px', borderRadius: 6,
-                                color: annualTotal(line) ? 'var(--white)' : 'rgba(255,255,255,0.15)',
-                                border: '1px solid transparent' }}>
-                              {annualTotal(line) ? fmtMoney(annualTotal(line)) : '—'}
-                            </div>
-                          </td>
-                        )}
-                      <td style={{ padding: '7px 4px', fontSize: 12, fontWeight: 600, textAlign: 'right', color: annualTotal(line) ? 'var(--soft-white)' : 'rgba(255,255,255,0.15)' }}>
-                        {annualTotal(line) ? fmtMoney(annualTotal(line)) : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </Fragment>
-              )
-            })}
-            <tr style={{ borderTop: '2px solid rgba(255,255,255,0.10)', background: 'rgba(197,164,109,0.04)' }}>
-              <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 700, color: 'var(--white)' }}>Net Income</td>
-              {period === 'monthly'
-                ? MONTHS.map((_, mi) => {
-                    const net = netTotal(mi)
-                    return <td key={mi} style={{ ...colStyle, fontSize: 12, fontWeight: 700, color: net >= 0 ? 'var(--gold)' : 'var(--expense-color)', padding: '12px 4px' }}>{fmtMoney(net)}</td>
-                  })
-                : <td style={{ ...colStyle, fontSize: 13, fontWeight: 700, color: 'var(--gold)', padding: '12px 4px' }}>{fmtMoney(MONTHS.reduce((s, _, mi) => s + netTotal(mi), 0))}</td>}
-              <td style={{ ...colStyle, fontSize: 13, fontWeight: 700, color: 'var(--gold)', padding: '12px 4px' }}>
-                {fmtMoney(MONTHS.reduce((s, _, mi) => s + netTotal(mi), 0))}
-              </td>
-            </tr>
-          </tbody>
-        </SortableFinancialTable>
-      </div>
-      <p style={{ marginTop: 10, fontSize: 11, color: 'var(--muted)' }}>{readOnly ? 'Budget targets are read-only for household members.' : 'Editing a monthly target opens Action Mode review · unreviewed months follow the recurring plan · annual totals are calculated from all monthly budget values'}</p>
-    </div>
-  )
+  return <BudgetPlanGrid data={{accountingCategories,accounts:data.accounts,scheduled:data.transactions,actuals:plaidActuals,budget,budgetLegacyYear:legacyYear,budgetLegacyAccountId:legacyAccountId,transactionFreshnessStatus:freshnessStatus}} year={selYear} onYear={setSelYear} onHousehold={()=>setMode('year')} onActual={()=>setMode('monthly-view')} onReviewBudgetChange={onReviewBudgetChange} onReview={onReview} readOnly={readOnly}/>
 }
-
-// ── Reporting View ────────────────────────────────────────────────────────────────
-// ── Cash Flow Report ─────────────────────────────────────────────────────────

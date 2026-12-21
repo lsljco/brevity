@@ -73,3 +73,23 @@ test('a December amount can explain each occurrence, reviewed target and matchin
  assert.equal(targets.rows[0].amount,450)
  assert.equal(year.sections[1].rows.find(r=>r.label==='Waste pickup').values[11],45000)
 })
+
+test('budget plan category rows aggregate distinct payroll records and across selected accounts, preserving edit identity',()=>{
+ const data={accounts:[{id:'a',plaidAccountId:'bank-a'},{id:'b',plaidAccountId:'bank-b'}],accountingCategories:['JS - Kumho Tires Income','Groceries'],scheduled:[
+  {id:'pay-a',name:'JS - Kumho Tires Income',type:'income',acct:'a',cat:'Income',start:'2027-01-01',freq:'weekly',amount:960.93},
+  {id:'pay-b',name:'JS - Kumho Tires Income',type:'income',acct:'b',cat:'Income',start:'2027-01-15',freq:'once',amount:100},
+  {id:'groceries-a',name:'Groceries',type:'expense',acct:'a',cat:'Groceries',start:'2027-01-01',freq:'weekly',amount:300},
+  {id:'groceries-b',name:'Groceries',type:'expense',acct:'b',cat:'Groceries',start:'2027-01-01',freq:'weekly',amount:50},
+ ],actuals:[],budget:{categoryLimits:{limit:{accountId:'b',month:'2027-01',category:'Groceries',amount:200,forecastAllocation:200}}}}
+ const {sections:[income,expense],net}=annualBudget(data,2027,'2026-12-20')
+ assert.equal(income.rows.length,1)
+ assert.equal(income.rows[0].label,'JS - Kumho Tires Income')
+ assert.equal(income.rows[0].values[0],490465)
+ assert.equal(income.rows[0].values[1],384372)
+ assert.deepEqual(income.rows[0].items[0].map(i=>i.sourceLine.id).sort(),['a:pay-a','b:pay-b'])
+ assert.equal(expense.rows.length,1)
+ assert.equal(expense.rows[0].values[0],170000)
+ assert.equal(expense.rows[0].values[1],140000)
+ assert.equal(expense.rows[0].items[0].find(i=>i.categoryLimit).categoryLimit.accountId,'b')
+ assert.equal(net[0],320465)
+})
