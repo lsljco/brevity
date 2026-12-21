@@ -25,7 +25,7 @@ export function meetingBudgetActual(data,month,asOf,prepared){
   if(direction==='expense')for(const limit of Object.values(data.budget?.categoryLimits||{}).filter(l=>l.accountId===account.id&&l.month===month)){
    let row=accountRows.find(r=>r.category.toLowerCase()===limit.category.toLowerCase())
    if(!row){row={category:limit.category,posted:0};accountRows.push(row)}
-   row.items=[{name:limit.displayName||limit.category,reviewed:true,amount:Number(limit.amount),accountId:account.id}];row.budget=Number(limit.amount);row.displayName=limit.displayName||limit.category
+   row.items=[{name:limit.displayName||limit.category,reviewed:true,amount:Number(limit.amount),accountId:account.id,categoryLimit:limit}];row.budget=Number(limit.amount);row.displayName=limit.displayName||limit.category
   }
   for(const row of accountRows){
    const key=direction+':'+row.category,prior=grouped.get(key)

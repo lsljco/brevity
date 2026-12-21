@@ -101,7 +101,7 @@ export function budgetReport({scheduled,budget,accounts,period,posted,legacyYear
       if(useForecastTargets){
         row.items??=[]
         row.planned??=[]
-        row.items.push({name:line.name,amount:validNumber(target)?Number(target):forecast,count:occurrences.length,reviewed:validNumber(target),accountId:line.accountId})
+        row.items.push({name:line.name,amount:validNumber(target)?Number(target):forecast,count:occurrences.length,reviewed:validNumber(target),accountId:line.accountId,sourceLine:{id:line.id,recordId:line.recordId,accountId:line.accountId,name:line.name,category:line.category,direction:line.direction,cashAllowance:line.cashAllowance}})
         row.planned.push(...occurrences)
       }
       row.hasTarget=true
