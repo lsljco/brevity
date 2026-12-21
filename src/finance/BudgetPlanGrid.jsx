@@ -53,7 +53,7 @@ export default function BudgetPlanGrid({data,year,onYear,onHousehold,onActual,on
   </td>)
  }
  return <section className="ab-panel" aria-label="Budget plan">
-  <div className="ab-head"><h2>Budget Plan · {year}</h2><button onClick={onHousehold}>Household Budget</button><button onClick={onActual}>View Budget vs. Actuals</button><FinanceExport report={report}/></div>
+  <div className="finance-budget-plan-header"><div className="ab-head"><h2>Budget Plan · {year}</h2></div><div className="finance-budget-plan-actions"><button onClick={onHousehold}>Household Budget</button><button onClick={onActual}>View Budget vs. Actuals</button><FinanceExport report={report}/></div></div>
   <div className="ab-meta"><div><small>Budget year</small><button aria-label="Previous budget year" onClick={()=>onYear(year-1)}>‹</button> {year} <button aria-label="Next budget year" onClick={()=>onYear(year+1)}>›</button></div>
    <div><button type="button" aria-pressed={period==='monthly'} onClick={()=>setPeriod('monthly')}>Monthly</button> <button type="button" aria-pressed={period==='annual'} onClick={()=>setPeriod('annual')}>Annual</button></div>
   </div>

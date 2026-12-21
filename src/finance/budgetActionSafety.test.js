@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const planner = readFileSync(new URL('./FinancePlanner.jsx', import.meta.url), 'utf8') + readFileSync(new URL('./BudgetView.jsx', import.meta.url), 'utf8')
+const budgetPlan = readFileSync(new URL('./BudgetPlanGrid.jsx', import.meta.url), 'utf8')
 const actionsFunction = readFileSync(new URL('../../netlify/functions/brevity-assistant-actions.mjs', import.meta.url), 'utf8')
 
 test('budget targets require reviewed Action Mode changes', () => {
@@ -25,8 +26,9 @@ test('budget actuals remain bank-derived and cannot be manually overwritten', ()
 })
 
 test('annual totals use the same reviewed-or-recurring monthly values as the budget cards', () => {
-  assert.match(planner, /unreviewed months follow the recurring plan/)
-  assert.match(planner, /annual totals are calculated from all monthly budget values/)
-  assert.match(planner, /getBudgeted\(line, month, selYear\)/)
-  assert.doesNotMatch(planner, /Array\(12\)\.fill\(v\)/)
+  assert.match(planner, /<BudgetPlanGrid/)
+  assert.match(budgetPlan, /annualBudget\(data,year,today\)/)
+  assert.match(budgetPlan, /total\(r\.values\)\/100/)
+  assert.match(budgetPlan, /onReviewBudgetChange\(\{line:item\.sourceLine,year,month:detail\.month,value\}\)/)
+  assert.doesNotMatch(planner + budgetPlan, /Array\(12\)\.fill\(v\)/)
 })
