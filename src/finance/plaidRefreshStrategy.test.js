@@ -37,7 +37,9 @@ test('automatic account refresh is cached while Sync now explicitly requests liv
   assert.match(plaidConnect,/Request live bank update/)
   assert.match(plaidConnect,/Balances \+ transactions · estimated \$0.22/)
   assert.match(plaidConnect,/syncAccounts\(\{refreshTransactions:true\}\)/)
-  assert.match(plaidConnect,/Bank changes unavailable/)
+  assert.match(plaidConnect,/Adding or disconnecting banks remains unavailable/)
+  assert.match(plaidConnect,/<button type="button" onClick=\{openBankSignIn\}>Update bank sign-in/)
+  assert.match(plaidConnect,/\(requiresUpdate.length > 0 \|\| bankSignInOpen\)/)
   assert.doesNotMatch(plaidConnect,/balances are manual/i)
 })
 
