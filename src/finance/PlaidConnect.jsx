@@ -1,6 +1,6 @@
 import BankUpdateStatus from './BankUpdateStatus.jsx'
 import './BankUpdateStatus.css'
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react'
+import { useState, useRef, useCallback, useEffect, lazy, Suspense } from 'react'
 const BankReconnect = lazy(() => import('./BankReconnect.jsx'))
 import { FINANCE_REFRESH_EVENT } from './financeRefresh.js'
 import { readableBankMessage, normalTransactionSyncNotice } from './bankRefreshStatus.js'
@@ -86,17 +86,22 @@ export default function PlaidConnect({ onAccountsSync, onTransactionsSync, onSyn
   const [error, setError]               = useState(null)
   const [syncNotice, setSyncNotice]     = useState('')
   const [requiresUpdate, setRequiresUpdate] = useState([])
-  const [canReconnect,setCanReconnect] = useState(false)
+  const [bankSignInOpen,setBankSignInOpen] = useState(false)
+  const [bankStatus,setBankStatus] = useState({ connections:[], canReconnect:false, loading:true, error:'' })
+  const bankMenu = useRef(null)
   const checkConnectionStatus = useCallback(async () => {
     try {
       const data = await apiFetch('/plaid-create-link-token')
-      setCanReconnect(data.canReconnect === true)
+      setBankStatus({connections:data.connections || [],canReconnect:data.canReconnect === true,loading:false,error:''})
       setRequiresUpdate(current => {
         const unknown = current.filter(item => !data.connections?.some(conn => conn.item_id===item.item_id && conn.verified))
         const needed = (data.connections || []).filter(item => item.code==='ITEM_LOGIN_REQUIRED')
         return Array.from(new Map([...unknown,...needed].map(item=>[item.item_id,item])).values())
       })
-    } catch { /* A failed status lookup never clears a known recovery requirement. */ }
+    } catch (cause) {
+      // A failed status lookup never clears a known recovery requirement.
+      setBankStatus(previous=>({...previous,loading:false,error:readableBankMessage(cause.message)}))
+    }
   },[])
   useEffect(() => { checkConnectionStatus() },[checkConnectionStatus])
   const [statusTime, setStatusTime] = useState(Date.now)
@@ -351,19 +356,36 @@ export default function PlaidConnect({ onAccountsSync, onTransactionsSync, onSyn
   }
 
   const isConnected = connections.length > 0
+  const openBankSignIn = () => {
+    if (bankMenu.current) bankMenu.current.open = false
+    setBankSignInOpen(true)
+    if (bankStatus.error) retryBankStatus()
+  }
+  const closeBankSignIn = () => {
+    setBankSignInOpen(false)
+    bankMenu.current?.querySelector('summary')?.focus()
+  }
+  const retryBankStatus = () => {
+    setBankStatus(previous=>({...previous,loading:true,error:''}))
+    checkConnectionStatus()
+  }
 
   return (
     <div className="plaid-connect" onKeyDown={event => {if(event.key === 'Escape'){const menu=event.currentTarget.querySelector('.bank-update-menu[open]');if(menu){menu.open=false;menu.querySelector('summary')?.focus()}}if(event.key === 'Escape' && expanded){setExpanded(false);event.currentTarget.querySelector('[aria-controls="bank-information-panel"]')?.focus()}}} style={{ marginBottom: 20 }}>
-      {requiresUpdate.length > 0 && <Suspense fallback={<p role="status">Loading secure reconnection…</p>}><BankReconnect items={requiresUpdate} connections={connections} checkedLabel={syncedAt ? formatTime(syncedAt) : 'Not yet verified'} canReconnect={canReconnect} request={apiFetch} onViewAccounts={onReviewAccountLinks} onReconnected={() => {
+      {(requiresUpdate.length > 0 || bankSignInOpen) && <Suspense fallback={<p role="status">Loading secure sign-in…</p>}>
+        <BankReconnect items={requiresUpdate} connections={connections} checkedLabel={syncedAt ? formatTime(syncedAt) : 'Not yet verified'}
+          manualOpen={bankSignInOpen} onCloseManual={closeBankSignIn} bankStatus={bankStatus} onRetryStatus={retryBankStatus}
+          canReconnect={bankStatus.canReconnect} request={apiFetch} onViewAccounts={onReviewAccountLinks} onReconnected={() => {
         setError(null)
         setSyncNotice('Secure sign-in completed. Saved balances remain unchanged until a successful balance refresh.')
         checkConnectionStatus()
       }}/></Suspense>}
       <div className="plaid-connect-status" style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
         {!requiresUpdate.length&&<BankUpdateStatus sourceUpdatedAt={sourceUpdatedAt} liveCheckedAt={syncedAt} formatTime={formatTime} onDetails={()=>setExpanded(true)}/>}
-        <details className="bank-update-menu"><summary>{syncBusy?'Updating…':'Update ▾'}</summary><div>
+        <details className="bank-update-menu" ref={bankMenu}><summary>{syncBusy?'Updating…':'Update ▾'}</summary><div>
         {typeof onSyncAvailableTransactions==='function'&&<button type="button" disabled={syncBusy} onClick={event=>{event.currentTarget.closest('details').open=false;syncAvailableTransactions()}}>Sync available transactions<small>Import data Plaid already has</small></button>}
         <button type="button" aria-label="Request live bank update" disabled={syncBusy} onClick={event=>{event.currentTarget.closest('details').open=false;syncAccounts({refreshTransactions:true})}}>Request live bank update<small>Balances + transactions · estimated $0.22 / connection</small></button>
+        <button type="button" onClick={openBankSignIn}>Update bank sign-in<small>Reauthorize a connected bank through Plaid</small></button>
         </div></details>
         <button type="button" aria-label="Bank information" aria-expanded={expanded} aria-controls="bank-information-panel"
           title="View automatic sync, bank update times and live update costs."
@@ -397,7 +419,7 @@ export default function PlaidConnect({ onAccountsSync, onTransactionsSync, onSyn
           }}>Reload available bank history</button>}
           <p style={{margin:0,fontSize:12}}>History reload retrieves the transactions Plaid already holds for existing connections. It does not disconnect a bank or request a paid bank refresh.</p>
           {!isConnected && <p>No cached bank connection on this device. Refresh to check existing connections.</p>}
-          <p className="plaid-connection-safety-note" role="note" style={{margin:0,fontSize:12,lineHeight:1.5}}>Existing connected sources can still sync. Administrators can securely reconnect an existing institution. Adding or disconnecting banks remains unavailable. Mapping a returned account to an existing Brevity account uses reviewed Action Mode and does not change bank credentials. Bank changes unavailable.</p>
+          <p className="plaid-connection-safety-note" role="note" style={{margin:0,fontSize:12,lineHeight:1.5}}>Use Update bank sign-in to reauthorize an existing bank through Plaid. Use Review account links to match a bank account to a saved Brevity account. Adding or disconnecting banks remains unavailable.</p>
           <p style={{ fontSize: 10, fontWeight: 600, color: '#888884', textTransform: 'uppercase', letterSpacing: '0.12em' }}>
             Connected Banks
           </p>
