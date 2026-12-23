@@ -87,6 +87,7 @@ export default function PlaidConnect({ onAccountsSync, onTransactionsSync, onSyn
   const [syncNotice, setSyncNotice]     = useState('')
   const [requiresUpdate, setRequiresUpdate] = useState([])
   const [bankSignInOpen,setBankSignInOpen] = useState(false)
+  const [bankRecoveryOpen,setBankRecoveryOpen] = useState(false)
   const [bankStatus,setBankStatus] = useState({ connections:[], canReconnect:false, loading:true, error:'' })
   const bankMenu = useRef(null)
   const checkConnectionStatus = useCallback(async () => {
@@ -98,9 +99,11 @@ export default function PlaidConnect({ onAccountsSync, onTransactionsSync, onSyn
         const needed = (data.connections || []).filter(item => item.code==='ITEM_LOGIN_REQUIRED')
         return Array.from(new Map([...unknown,...needed].map(item=>[item.item_id,item])).values())
       })
+      return data.connections || []
     } catch (cause) {
       // A failed status lookup never clears a known recovery requirement.
       setBankStatus(previous=>({...previous,loading:false,error:readableBankMessage(cause.message)}))
+      return []
     }
   },[])
   useEffect(() => { checkConnectionStatus() },[checkConnectionStatus])
@@ -372,14 +375,15 @@ export default function PlaidConnect({ onAccountsSync, onTransactionsSync, onSyn
 
   return (
     <div className="plaid-connect" onKeyDown={event => {if(event.key === 'Escape'){const menu=event.currentTarget.querySelector('.bank-update-menu[open]');if(menu){menu.open=false;menu.querySelector('summary')?.focus()}}if(event.key === 'Escape' && expanded){setExpanded(false);event.currentTarget.querySelector('[aria-controls="bank-information-panel"]')?.focus()}}} style={{ marginBottom: 20 }}>
-      {(requiresUpdate.length > 0 || bankSignInOpen) && <Suspense fallback={<p role="status">Loading secure sign-in…</p>}>
+      {(requiresUpdate.length > 0 || bankSignInOpen || bankRecoveryOpen) && <Suspense fallback={<p role="status">Loading secure sign-in…</p>}>
         <BankReconnect items={requiresUpdate} connections={connections} checkedLabel={syncedAt ? formatTime(syncedAt) : 'Not yet verified'}
-          manualOpen={bankSignInOpen} onCloseManual={closeBankSignIn} bankStatus={bankStatus} onRetryStatus={retryBankStatus}
-          canReconnect={bankStatus.canReconnect} request={apiFetch} onViewAccounts={onReviewAccountLinks} onReconnected={() => {
-        setError(null)
-        setSyncNotice('Secure sign-in completed. Saved balances remain unchanged until a successful balance refresh.')
-        checkConnectionStatus()
-      }}/></Suspense>}
+          manualOpen={bankSignInOpen} onCloseManual={closeBankSignIn} onRecoveryOpenChange={setBankRecoveryOpen}
+          bankStatus={bankStatus} onRetryStatus={retryBankStatus} canReconnect={bankStatus.canReconnect}
+          request={apiFetch} onViewAccounts={onReviewAccountLinks} onReconnected={async itemId => {
+            const updated = (await checkConnectionStatus()).find(connection=>connection.item_id===itemId)
+            if (updated?.verified && !updated.code) setError(null)
+            return updated
+          }}/></Suspense>}
       <div className="plaid-connect-status" style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap'}}>
         {!requiresUpdate.length&&<BankUpdateStatus sourceUpdatedAt={sourceUpdatedAt} liveCheckedAt={syncedAt} formatTime={formatTime} onDetails={()=>setExpanded(true)}/>}
         <details className="bank-update-menu" ref={bankMenu}><summary>{syncBusy?'Updating…':'Update ▾'}</summary><div>
