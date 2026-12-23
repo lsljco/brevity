@@ -13,3 +13,5 @@
 .dash-header:has(.bank-recovery-card)>div:first-child{flex:0 0 auto!important}.finance-root .bank-reconnect-dialog h2{font-family:Arial,sans-serif!important;font-size:22px!important;font-weight:500!important;line-height:1.35!important}.bank-recovery-card h3{font-family:Arial,sans-serif!important;font-weight:500!important;line-height:1.4!important}
 .app-main:has(.bank-recovery-card) .app-refresh-status:not(:has(article:not([data-source="Finance & Plaid"]))){display:none!important}
 .bank-reconnect-lock{display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;border:1px solid #c5a46d;border-radius:50%;color:#d5b681}
+
+.bank-sign-in-options{display:grid;gap:8px;margin-top:16px}.bank-sign-in-options button{width:100%;text-align:left;background:rgba(197,164,109,.08);color:inherit;border:1px solid rgba(197,164,109,.4);overflow-wrap:anywhere}.bank-sign-in-options small{margin-top:4px}
