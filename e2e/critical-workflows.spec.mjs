@@ -3245,7 +3245,7 @@ test('Bank reconnection preserves saved accounts through cancel, provider failur
     }
     return route.fulfill({json:{canReconnect:true,connections:[{item_id:'fixture-existing',institution:'Pinnacle Financial Partners – TN',code:repaired?'':'ITEM_LOGIN_REQUIRED',verified:true}]}})
   })
-  await page.route('https://cdn.plaid.com/link/v2/stable/link-initialize.js',route=>route.fulfill({contentType:'application/javascript',body:`window.Plaid={create:options=>({open:()=>{window.fixturePlaid=options;window.dispatchEvent(new Event('fixture-plaid-open'))},exit:()=>options.onExit(null),destroy:()=>{}})}` }))
+  await page.route('https://cdn.plaid.com/link/v2/stable/link-initialize.js',route=>route.fulfill({contentType:'application/javascript',body:`window.Plaid={create:options=>({open:()=>{window.fixturePlaid=options;if(!window.fixtureSkipLinkOpen)options.onEvent('OPEN',{})},exit:()=>options.onExit(null),destroy:()=>{}})}` }))
   await page.evaluate(()=>{
     localStorage.setItem('plaid_connections',JSON.stringify([{itemId:'fixture-existing',institution:'Pinnacle Financial Partners – TN',accounts:Array.from({length:13},(_,i)=>({accountId:'fixture-'+i}))}]))
     localStorage.setItem('plaid_synced_at','2026-10-20T11:40:00.000Z')
@@ -3285,10 +3285,15 @@ test('Bank reconnection preserves saved accounts through cancel, provider failur
   await expect(dialog.getByRole('alert')).toContainText('canceled')
   await dialog.getByRole('button',{name:'Continue securely',exact:true}).click()
   await expect(dialog).not.toBeVisible()
+  await page.evaluate(()=>window.fixturePlaid.onSuccess('unused-public-token',{}))
+  await expect(dialog.getByRole('alert')).toContainText('Plaid still requires you to sign in')
+  await dialog.getByRole('button',{name:'Continue securely',exact:true}).click()
+  await expect(dialog).not.toBeVisible()
   repaired=true
   await page.evaluate(()=>window.fixturePlaid.onSuccess('unused-public-token',{}))
   await expect(card).toHaveCount(0)
-  await expect(page.locator('.plaid-connect')).toContainText('Saved balances remain unchanged')
+  await expect(dialog.getByRole('status')).toHaveText('Plaid confirms this bank is connected. No sign-in is required right now.')
+  await dialog.getByRole('button',{name:'Done',exact:true}).click()
 
   // An existing bank can be reauthorized before it reports a sign-in issue.
   const priorPosts=posts
@@ -3304,7 +3309,13 @@ test('Bank reconnection preserves saved accounts through cancel, provider failur
   await expect.poll(()=>posts).toBe(priorPosts+1)
   await expect(dialog).not.toBeVisible()
   await page.evaluate(()=>window.fixturePlaid.onExit(null))
-  await dialog.getByRole('button',{name:'Cancel',exact:true}).click()
+  await page.evaluate(()=>{window.fixtureSkipLinkOpen=true;window.fixturePlaid=null})
+  await dialog.getByRole('button',{name:'Continue securely',exact:true}).click()
+  await expect(dialog.getByRole('status')).toHaveText('Opening secure sign-in…')
+  await expect.poll(()=>page.evaluate(()=>!!window.fixturePlaid)).toBe(true)
+  await page.evaluate(()=>window.fixturePlaid.onSuccess('unused-public-token',{}))
+  await expect(dialog.getByRole('status')).toHaveText('Plaid confirms this bank is connected. No sign-in is required right now.')
+  await dialog.getByRole('button',{name:'Done',exact:true}).click()
   await expect(chooser).not.toBeVisible()
   await expect(page.locator('.plaid-connect .bank-update-menu > summary')).toBeFocused()
   expect(await page.evaluate(()=>({roster:localStorage.getItem('plaid_connections'),time:localStorage.getItem('plaid_synced_at')}))).toEqual(original)
