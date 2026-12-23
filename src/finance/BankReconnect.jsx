@@ -10,7 +10,7 @@ function SecureLink({ token, onSuccess, onExit }) {
   return <p role="status">Opening secure sign-in…</p>
 }
 
-export default function BankReconnect({ items, connections, checkedLabel, canReconnect, request, onReconnected, onViewAccounts }) {
+export default function BankReconnect({ items, connections, checkedLabel, canReconnect, request, onReconnected, onViewAccounts, manualOpen=false, onCloseManual, bankStatus, onRetryStatus }) {
   const [selected,setSelected] = useState(null)
   const [token,setToken] = useState(null)
   const [busy,setBusy] = useState(false)
@@ -18,12 +18,23 @@ export default function BankReconnect({ items, connections, checkedLabel, canRec
   const dialog = useRef(null)
   const opener = useRef(null)
   const count = item => connections.find(conn=>conn.itemId===item.item_id)?.accounts?.length
+  const showDialog = Boolean(selected || manualOpen) && !token
   useEffect(() => {
-    if (selected && !token) dialog.current?.showModal()
-    else { dialog.current?.close(); opener.current?.focus() }
-  },[selected,token])
-  const close = () => { if (!busy && !token) { setSelected(null); setError('') } }
+    const node = dialog.current
+    if (showDialog && !node.open) node.showModal()
+    else if (!showDialog && node.open) node.close()
+  },[showDialog])
+  const finish = () => {
+    dialog.current?.close()
+    setSelected(null)
+    setToken(null)
+    setError('')
+    if (manualOpen) onCloseManual()
+    else opener.current?.focus()
+  }
+  const close = () => { if (!busy && !token) finish() }
   const start = async () => {
+    if (busy || !selected || !canReconnect) return
     setBusy(true); setError('')
     try {
       const data = await request('/plaid-create-link-token',{method:'POST',body:JSON.stringify({itemId:selected.item_id})})
@@ -33,7 +44,7 @@ export default function BankReconnect({ items, connections, checkedLabel, canRec
     finally { setBusy(false) }
   }
   return <>
-    <section className="bank-recovery-card" aria-label="Bank connection needs attention">
+    {items.length > 0 && <section className="bank-recovery-card" aria-label="Bank connection needs attention">
       <span className="bank-recovery-label">Sign-in required</span>
       <h3>{items.length===1 ? `${items[0].institution} needs your attention` : 'Your banks need your attention'}</h3>
       <p>Reconnect securely to resume updates. Your saved accounts and history remain available.</p>
@@ -44,15 +55,34 @@ export default function BankReconnect({ items, connections, checkedLabel, canRec
       </div>)}
       {!canReconnect && <p>A household administrator must reconnect this bank.</p>}
       <div className="bank-recovery-footer"><span>Balances last verified {checkedLabel}</span><button type="button" onClick={onViewAccounts}>View saved accounts</button></div>
-    </section>
+    </section>}
     <dialog ref={dialog} className="bank-reconnect-dialog" aria-labelledby="bank-reconnect-title" onCancel={event=>{event.preventDefault();close()}}>
       <button type="button" className="bank-reconnect-close" aria-label="Close reconnection" disabled={busy || !!token} onClick={close}>×</button>
       <span className="bank-reconnect-lock" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span>
-      <h2 id="bank-reconnect-title">Reconnect {selected?.institution}</h2>
+      <h2 id="bank-reconnect-title">{selected ? `Reconnect ${selected.institution}` : 'Update bank sign-in'}</h2>
+      {!selected ? <>
+        {bankStatus?.loading ? <p role="status">Checking connected banks…</p> :
+          bankStatus?.error ? <><p role="alert">{bankStatus.error}</p><button type="button" onClick={onRetryStatus}>Try again</button></> :
+          !canReconnect ? <p>A household administrator must reconnect this bank.</p> :
+          !bankStatus?.connections.length ? <p>No existing bank connections are available.</p> :
+          <>
+            <p>Choose the bank you want to update.</p>
+            <div className="bank-sign-in-options">
+              {bankStatus.connections.map(item=>{
+                const accountCount = count(item)
+                return <button type="button" key={item.item_id} onClick={()=>setSelected(item)}>
+                  <strong>{item.institution}</strong>
+                  <small>{accountCount==null?'Existing connection':`${accountCount} existing accounts`}</small>
+                </button>
+              })}
+            </div>
+          </>}
+      </> : <>
       <p>Continue to Plaid’s secure sign-in to restore this existing connection.</p>
       <ul><li>Keep your {selected && count(selected) != null ? `${count(selected)} existing accounts` : 'existing accounts'}</li><li>Preserve account mappings and history</li><li>Return here after secure sign-in</li></ul>
       {error && <p role="alert">{error}</p>}
-      {token ? <SecureLink token={token} onSuccess={()=>{setToken(null);setSelected(null);onReconnected()}} onExit={cause=>{setToken(null);setError(cause ? 'Secure sign-in did not finish. Your saved accounts remain unchanged. Try again when ready.' : 'Sign-in was canceled. Your saved accounts remain unchanged.')}}/> : <button type="button" className="bank-reconnect-continue" disabled={busy} onClick={start}>{busy ? 'Preparing secure sign-in…' : 'Continue securely'}</button>}
+      {token ? <SecureLink token={token} onSuccess={()=>{finish();onReconnected()}} onExit={cause=>{setToken(null);setError(cause ? 'Secure sign-in did not finish. Your saved accounts remain unchanged. Try again when ready.' : 'Sign-in was canceled. Your saved accounts remain unchanged.')}}/> : <button type="button" className="bank-reconnect-continue" disabled={busy} onClick={start}>{busy ? 'Preparing secure sign-in…' : 'Continue securely'}</button>}
+      </>}
       <button type="button" disabled={busy || !!token} onClick={close}>Cancel</button>
       <small>Bank sign-in opens in Plaid.</small>
     </dialog>
