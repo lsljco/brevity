@@ -79,3 +79,25 @@ test('a policy outside a saved amount criterion stays available for manual revie
  assert.deepEqual(result.suggestions,[])
  assert.match(result.unresolved[0].reason,/Auto/)
 })
+
+test('only the unique opposite side of a ruled bank transfer leaves review',()=>{
+ const name='OLB Transfer from *123 to *456 Payroll'
+ const deposit={...tx,name,merchant_name:'',amount:-100}
+ const debit={...deposit,id:'other',accountId:'other',amount:100}
+ const rules=[{conditions:{accounts:{on:true,value:'a1'},originalStatement:{on:true,value:name}},actions:{updateCategory:{on:true,value:'Salary'}}}]
+ const check=(...others)=>report({rules,transactions:[deposit,...others]})
+ assert.deepEqual(check(debit).counterparts,[{transaction:debit,other:deposit,category:'Salary'}])
+ assert.equal(check(debit).unresolved.length,0)
+ assert.equal(check(debit).suggestions.length,0)
+ assert.equal(debit.category,undefined)
+ for(const change of [{name:'Other transfer'},{pending:true},{amount:-100},{amount:101},{date:'2025-01-02'},{accountId:'a1'}]){
+  assert.equal(check({...debit,...change}).counterparts.length,0)
+ }
+ assert.equal(check(debit,{...debit,id:'duplicate'}).unresolved.length,2)
+ assert.equal(check({...debit,name:'Payroll deposit',amount:-100}).unresolved.length,1)
+})
+test('current rules apply after creation even when history is disabled and later rules only tag',()=>{
+ const rules=[{createdDate:tx.date,applyToExisting:false,conditions:{merchantName:{on:true,value:'Travelers'}},actions:{updateCategory:{on:true,value:'Insurance'}}},{conditions:{},actions:{addTags:{on:true,value:'paid'}}}]
+ assert.equal(report({rules}).unresolved.length,0)
+ assert.equal(report({rules}).suggestions.length,0)
+})
