@@ -3,11 +3,21 @@ import {mockBackend} from './home-fixtures.mjs'
 import {normalizeActionProposal} from '../netlify/lib/assistant-action-contract.mjs'
 import {applyRecordOperation} from '../netlify/lib/assistant-action-executor.mjs'
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date())
-async function setup(page){
+async function setup(page,{bulkMatches=false}={}){
  await mockBackend(page)
  const date=today(),source={accountId:'old-bank',institution:'Fixture Bank',name:'Family checking',mask:'2222',type:'depository',subtype:'checking'}
  let finance={calendarDataVersion:6,accounts:[{id:'a1',name:'Operating Account',type:'checking',plaidAccountId:'bank',plaidType:'depository',plaidSubtype:'checking',plaidCurrentBalance:1000,balance:1000},{id:'a2',name:'Family spending',type:'checking',institution:'Fixture Bank',mask:'2222',balance:0}],transactions:[{id:'internet',name:'Internet payment',type:'expense',cat:'Utilities',amount:100,acct:'a1',freq:'once',start:date},{id:'partial',name:'Synchrony card payment',type:'expense',cat:'Debt',amount:337,acct:'a1',freq:'monthly',start:date}]},version=1,sourceVersion=1,proposal,overrides={},rules=[],directory={version:1,isAdmin:true,vendors:[{id:'store',name:'Group Store',archived:false}],links:{}}
  const rows=Array.from({length:55},(_,i)=>({id:`old-${String(i).padStart(2,'0')}`,name:`Group purchase ${i}`,merchant_name:'Group Store',originalStatement:`GROUP STORE PURCHASE ${i}`,date,accountId:'old-bank',amount:i+1,pending:i===0})),actuals=[...rows,{id:'internet-bank',name:'Internet payment',date,amount:100,pending:false,accountId:'bank'},{id:'partial-bank',name:'Synchrony',date,amount:321,pending:false,accountId:'bank'}]
+ if(bulkMatches){
+  finance.transactions.push(
+   {id:'water',name:'Municipal Water',type:'expense',cat:'Utilities',amount:72,acct:'a1',freq:'once',start:date},
+   {id:'gym',name:'Gym membership',type:'expense',cat:'Fitness',amount:49,acct:'a1',freq:'monthly',start:date},
+  )
+  actuals.push(
+   {id:'water-bank',name:'Municipal Water',date,amount:72,pending:false,accountId:'bank'},
+   {id:'gym-bank',name:'Gym membership',date,amount:49.25,pending:false,accountId:'bank'},
+  )
+ }
  const prepared=[],executed=[]
  await page.route('**/.netlify/functions/finance-vendors*',r=>r.fulfill({json:directory}))
  await page.route('**/.netlify/functions/household-state*',r=>r.fulfill({json:{records:{lslj_finance_v9:{value:JSON.stringify(finance),version,updatedAt:new Date().toISOString()},plaid_actuals_cache:{value:JSON.stringify(actuals),version:sourceVersion,updatedAt:new Date().toISOString()},lslj_tx_overrides_v1:{value:JSON.stringify(overrides),version},lslj_tx_rules_v1:{value:JSON.stringify(rules),version}},serverTime:new Date().toISOString()}}))
@@ -26,8 +36,8 @@ async function navigate(page){
  const nav=page.getByRole('complementary',{name:'Primary navigation'}),menu=page.getByRole('button',{name:'Menu',exact:true})
  if(page.viewportSize().width<=760&&await menu.getAttribute('aria-expanded')!=='true')await menu.click()
  await nav.getByRole('button',{name:'Finance',exact:true}).click();await nav.getByRole('button',{name:'Accounts',exact:true}).click()
- await page.getByRole('button',{name:'Review bank activity',exact:true}).click()
  const collapse=page.getByRole('button',{name:'Collapse navigation',exact:true});if(await collapse.isVisible())await collapse.click()
+ await page.getByRole('button',{name:'Review bank activity',exact:true}).click()
 }
 test('bank groups open every transaction with search, pending filters and source-link review',async({page},info)=>{
  const state=await setup(page);await navigate(page)
@@ -69,6 +79,37 @@ test('exceptions support dismiss, accept, final approval and partial-payment pro
  expect(state.getFinance().transactions.find(t=>t.id==='internet').reconciliation.actualId).toBe('internet-bank')
  expect(state.getFinance().transactions.find(t=>t.id==='partial').amount).toBe(337)
  await page.screenshot({path:info.outputPath('actionable-review.png')})
+})
+
+test('accept selected transaction matches together from the selection controls',async({page})=>{
+ const state=await setup(page,{bulkMatches:true});await navigate(page)
+ await page.getByRole('region',{name:'Review account links'}).getByRole('button',{name:'Review exceptions',exact:true}).click()
+ const panel=page.getByRole('region',{name:'Automatic reconciliation recommendations'})
+ const actions=panel.getByRole('group',{name:'Bulk match actions'})
+ await expect(actions.getByRole('button',{name:'Accept selected matches'})).toBeDisabled()
+ expect((await actions.boundingBox()).y).toBeLessThan((await panel.locator('.reconciliation-choice').first().boundingBox()).y)
+ await actions.getByRole('button',{name:'Select up to 8 exact matches'}).click()
+ const gym=panel.getByRole('checkbox',{name:/Review match for Gym membership/})
+ await expect(gym).not.toBeChecked()
+ await expect(panel.getByRole('checkbox',{name:/Review match for Synchrony/})).toBeDisabled()
+ await gym.check()
+ const accept=actions.getByRole('button',{name:'Accept 3 selected matches',exact:true})
+ await expect(actions.getByRole('status')).toHaveText('3 selected')
+ await accept.click()
+ const dialog=page.getByRole('dialog',{name:'Review proposed Brevity changes'})
+ await expect(dialog).toBeVisible()
+ for(const name of ['Internet payment','Municipal Water','Gym membership']) await expect(dialog).toContainText(name)
+ expect(state.executed).toHaveLength(0)
+ await dialog.getByRole('button',{name:'Cancel',exact:true}).click()
+ await accept.click()
+ await expect(dialog).toBeVisible()
+ expect(state.prepared.at(-1).operations.map(op=>op.payload.reconciliation.actualId).sort()).toEqual(['gym-bank','internet-bank','water-bank'])
+ await dialog.getByRole('button',{name:'Apply approved changes',exact:true}).click()
+ await expect(dialog).not.toBeVisible()
+ await expect.poll(()=>state.executed.length).toBe(1)
+ expect(state.getFinance().transactions.filter(tx=>tx.reconciliation).map(tx=>tx.reconciliation.actualId).sort()).toEqual(['gym-bank','internet-bank','water-bank'])
+ expect(state.getFinance().transactions.find(tx=>tx.id==='gym').freq).toBe('monthly')
+ await expect(panel.getByRole('button',{name:/Accept match for Gym membership/})).toHaveCount(0)
 })
 
 test('group bulk changes update category and vendor, clear resolved rows and retain the full source history',async({page})=>{
